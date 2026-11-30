@@ -22,5 +22,5 @@ ci: install lint ## CI entry point: lint, then the tests against a throwaway Pos
 	until docker exec $(CI_DB) pg_isready -U janus -d janus_test >/dev/null 2>&1; do sleep 1; done
 	$(MAKE) test; status=$$?; docker stop $(CI_DB) >/dev/null; exit $$status
 
-deploy: ## Build and start the stack from this checkout (git-policy §7)
+deploy: ## Build and start the stack from this checkout (deploy-policy "Deploy")
 	flock -n /var/lock/deploy-janus.lock docker compose up -d --build --wait

@@ -72,14 +72,14 @@ Local development without Docker is possible but not scripted: FastAPI with `uvi
 
 ## Deploy
 
-Follow `git-policy` §7 from a clean checkout of `main`.
+Follow `deploy-policy` "Deploy" from a clean checkout of `main`.
 
 1. Rollback point: `docker tag janus:latest janus:rollback-<running SHA>`.
 2. `make deploy` (lock `/var/lock/deploy-janus.lock`, waits for the four health checks).
 3. Health check: `docker compose ps` all `healthy`; in `janus`, `curl -fsS 127.0.0.1:8000/api/health`,
    `curl -fsS 127.0.0.1:3000/api/healthz`, `/login` answers 200 on `127.0.0.1:3000` and through Traefik; a
    DB-backed call (`/api/devices` with the `X-Janus-Internal-Token` header) answers 200.
-4. Tag `vX.Y.Z` on the deployed SHA (`git-policy` §9).
+4. Tag `vX.Y.Z` on the deployed SHA (`deploy-policy` "Tags and versions").
 5. Rollback: `docker tag janus:rollback-<SHA> janus:latest && docker compose up -d --no-build --wait`.
    Migrations run forward only at start: a release with a new Alembic revision needs a database restore plan.
 
