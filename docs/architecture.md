@@ -95,7 +95,7 @@ A guest is a device with access `guest`, a device that gets a dynamic address fr
 
 - **Rules.** Global rules in `guests.settings` (`auto_remove_hours`, `inactive_remove_hours`) and an optional per-guest expiry that replaces them. The worker's `guests` job removes expired guests; one still connected loses its lease and returns as `pending`. Events: `guest.added`, `guest.expired`, `guest.removed` (notifications off by default).
 - **Pi-hole (dnsmasq variant A).** Each guest is a `dhcp-host=<mac>,set:guest,<hostname>,<lease>` line with no address. Janus manages exactly one `dhcp-range=tag:guest,<start>,<end>,<lease>` line in `misc.dnsmasq_lines`, written after each apply sync and never touching other lines there. Clearing the pool removes it, and `janus rollback` removes it first. Writing it needs `app_sudo`, which the cutover grants; before the cutover with a pool defined the write is refused and recorded once as `sync.failed`. Current FTL refuses it through the API in any case: the line is added by hand ([operations.md](operations.md#guest-range-on-pi-hole)).
-- **Pool exhaustion.** If the guest pool is full, dnsmasq may fall back to the untagged quarantine range, which has no router (to verify on real FTL). Size the pool for the visitors you expect. The Guests page warns when no pool is set and the provider has a quarantine range.
+- **Pool exhaustion.** If the guest pool is full, dnsmasq may fall back to the untagged quarantine range (to verify on real FTL). Guests there still get the gateway: Pi-hole withholds it only from unknown devices. Size the pool for the visitors you expect. The Guests page warns when no pool is set and the provider has a quarantine range.
 
 ## Data model
 

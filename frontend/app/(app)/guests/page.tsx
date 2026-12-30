@@ -28,7 +28,8 @@ export default function GuestsPage() {
   const [notice, setNotice] = useState<Message>();
   const guests = sortGuests(guestsRes.data ?? []);
   const online = guests.filter((g) => g.online).length;
-  // Without a pool a provider with a quarantine range hands guests a quarantine address, which has no gateway.
+  // Without a pool a provider with a quarantine range hands guests an address from it. They still get the gateway:
+  // it is withheld only from unknown devices.
   const poolMissing = features?.guests?.pool === false && hasCapability(features, "dhcp", "quarantine");
   const poolError = features?.guests?.pool_error;
 
@@ -62,7 +63,7 @@ export default function GuestsPage() {
           </Button>
         }
       />
-      {poolMissing && <Notice>Set a guest pool in Groups → Guests, otherwise guests get quarantine addresses without internet.</Notice>}
+      {poolMissing && <Notice>Set a guest pool in Groups → Guests. Without one, guests have internet access but get an address from the quarantine range.</Notice>}
       {poolError && (
         <Notice tone="error">
           <span className="break-words">

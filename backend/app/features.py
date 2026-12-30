@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 
 def guests_feature(db: Session) -> dict[str, Any]:
     """Guests work with a DHCP provider that supports them, or with none (Janus only keeps the list). Without a
-    pool Pi-hole guests would get quarantine addresses, hence no router: the page warns when `pool` is false.
+    pool Pi-hole guests get the router but an address from the quarantine range: the page warns when `pool` is false.
     `pool_error` is why the provider does not have the guest range (provider.<kind>.guest_range_error), or null.
     color/icon are the guests' look, so every page draws them without its own request."""
     look = guests.look(db)

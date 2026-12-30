@@ -497,7 +497,7 @@ frontend `providers/pihole/cutover-page.test.tsx`; `tests/spikes/dnsmasq_guest/`
 - Never persist the admin password.
 
 **Open question.** Pool exhaustion: with a full guest pool dnsmasq may fall back to the untagged quarantine range
-(no router); to be verified on real FTL ([architecture.md](architecture.md#guests)).
+(guests keep the router there); to be verified on real FTL ([architecture.md](architecture.md#guests)).
 
 ---
 
