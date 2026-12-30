@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { CHANGED_EVENT, api, errorText } from "@/lib/api";
 
-export function useResource<T>(path: string | null, options: { refreshMs?: number } = {}) {
-  const [data, setData] = useState<T>();
+// `initial` is data the server already read for the first paint; it is refreshed right after mounting.
+export function useResource<T>(path: string | null, options: { refreshMs?: number; initial?: T } = {}) {
+  const [data, setData] = useState<T | undefined>(options.initial);
   const [error, setError] = useState<string>();
-  const [loading, setLoading] = useState(Boolean(path));
+  const [loading, setLoading] = useState(Boolean(path) && options.initial === undefined);
 
   const reload = useCallback(async () => {
     if (!path) return;

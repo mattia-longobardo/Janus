@@ -6,18 +6,24 @@ import { useState, type ReactNode } from "react";
 import { Logo, Sidebar } from "@/components/sidebar";
 import { FeaturesProvider } from "@/lib/features";
 import { SettingsProvider } from "@/lib/settings-context";
+import type { AppSettings, Features } from "@/lib/types";
 
 export function Shell({
   children,
   user,
+  settings,
+  features,
 }: {
   children: ReactNode;
   user: string;
+  /** Read on the server, so the sidebar and pages paint complete (the providers refresh them after mounting). */
+  settings?: AppSettings;
+  features?: Features;
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <SettingsProvider>
-      <FeaturesProvider>
+    <SettingsProvider initial={settings}>
+      <FeaturesProvider initial={features}>
         <div className="min-h-dvh lg:flex">
           <Sidebar open={open} onClose={() => setOpen(false)} user={user} />
           <div className="min-w-0 flex-1">

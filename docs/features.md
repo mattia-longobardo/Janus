@@ -928,9 +928,11 @@ infrastructure (groups with icon `wifi`, `router`, `server`) and devices reached
 (up to depth 6) in tiers, members in group boxes (pending in a "Quarantine"/"Pending" box), dashed Wi-Fi bus.
 Blocked devices are not drawn; guests are not in the device list. Drag to move, "Save layout", "Auto layout", draw
 an uplink from a node's bottom edge, click a line to remove it, double-click a node to open it, "Export PNG",
-show/hide IPs; saved positions are used only when their layout version matches.
+show/hide IPs; saved positions are used only when their layout version matches. `app/(app)/map/page.tsx` loads
+the view (`map-view.tsx`) with `next/dynamic`, so `@xyflow/react` is fetched only on `/map`; `html-to-image` is
+imported on the first "Export PNG".
 
-**Entry points.** `api/map.py`; page `/map`; `lib/map-layout.ts`.
+**Entry points.** `api/map.py`; page `/map` (`map-view.tsx`); `lib/map-layout.ts`.
 
 **Data.** `devices.map_x/map_y`, `links`, setting `map.layout_version`.
 
@@ -1140,9 +1142,19 @@ formatted in the configured zone and format (`lib/format.ts`). Theme: system/lig
 (`janus.theme`), applied before paint by an inline script (it carries the CSP nonce, F28). Pages render on the
 server without errors: client components use `lib/auth/client.ts` (better-auth's vanilla client plus a session
 hook on the app's React; `better-auth/react` would load a second React through `serverExternalPackages` and fail
-SSR) and keep their first render identical on server and client (theme choice, time-zone list read after mount). Overview has a `/` keyboard shortcut for search.
+SSR) and keep their first render identical on server and client (theme choice, time-zone list read after mount;
+clock-relative texts such as "next in 40 s" may differ and use `suppressHydrationWarning`). Overview has a `/`
+keyboard shortcut for search.
 
-**Entry points.** `api/counts.py`, `app/layout.tsx`, `app/(app)/layout.tsx`, `components/shell.tsx`, `components/sidebar.tsx`,
+Performance and accessibility: the layout reads `/api/settings` and `/api/features` on the server
+(`lib/server-data.ts::serverGet`, 3 s timeout, failures fall back to the client fetch) and passes them to the
+providers as `initial` data, so the sidebar paints complete; Overview reads `/api/devices` and `/api/groups` the
+same way (`app/(app)/page.tsx` → `overview.tsx`) and keeps a fixed-height placeholder only when that read fails.
+Lighthouse on Overview: mobile 98 / CLS 0, desktop 100 / CLS 0.001 (was 71 / 0.278 and 93 / 0.166). A "Skip to
+content" link is the first Tab stop (`#content` on `<main>`); `--faint` is `#5c6368` in light mode (at least
+4.5:1 on every light surface); touch targets are at least 24x24 px; axe WCAG 2.1 AA reports nothing on any page.
+
+**Entry points.** `api/counts.py`, `app/layout.tsx`, `app/(app)/layout.tsx`, `lib/server-data.ts`, `components/shell.tsx`, `components/sidebar.tsx`,
 `components/ui.tsx`, `components/theme-toggle.tsx`, `lib/api.ts`, `lib/use-resource.ts`, `lib/use-now.ts`,
 `lib/theme.ts`, `lib/settings-context.tsx`, `app/globals.css`, `app/icon.svg`, `public/robots.txt`.
 

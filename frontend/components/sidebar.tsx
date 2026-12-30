@@ -112,7 +112,8 @@ export function Sidebar({ open, onClose, user }: { open: boolean; onClose: () =>
               Maintenance {describeDays(maint.days) === "Every day" ? "daily" : describeDays(maint.days).toLowerCase()} {maint.start_time}
             </span>
           )}
-          <span className="font-mono text-xs text-faint">
+          {/* Server and browser clocks differ by the render time: the countdown is allowed to differ at hydration. */}
+          <span className="font-mono text-xs text-faint" suppressHydrationWarning>
             last scan {relativeTime(status.last_sweep_at, now)}
             {nextScan ? ` · ${nextScan}` : ""} · {settings.timezone}
           </span>
