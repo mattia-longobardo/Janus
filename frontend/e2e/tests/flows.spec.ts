@@ -194,16 +194,21 @@ test("KNOWN BUG F2: Close gaps preview does not promise an immediate provider wr
   }
 });
 
-test("KNOWN BUG F2/F20: the IP plan grid draws every address of a /23", async ({ page }, info) => {
-  test.fail(true, "lib/ipplan.ts indexes by last octet: only 256 cells");
+test("F2/F20: the IP plan grid draws every address of a /23, one /24 block per page", async ({ page }, info) => {
+  test.skip(page.viewportSize()!.width < 768, "below 768 px the IP plan is a list by range, not a grid");
   const api = page.request;
   expect((await api.put("/api/settings", { data: { network: { subnet: "192.168.0.0/23" } } })).status()).toBe(200);
   try {
     await page.goto("/ip-plan");
     await settle(page);
     await shot(page, info, "ipplan_slash23");
-    const cells = await page.getByLabel("Address map").locator("[title]").count();
-    expect(cells).toBeGreaterThanOrEqual(510);
+    const map = page.getByLabel("Address map");
+    // The grid shows one /24 at a time (bug #5 fixed with pagination): both blocks together hold all 512 addresses.
+    await page.getByLabel("Block").selectOption({ index: 0 });
+    const first = await map.locator("[title]").count();
+    await page.getByLabel("Block").selectOption({ index: 1 });
+    const second = await map.locator("[title]").count();
+    expect(first + second).toBeGreaterThanOrEqual(510);
   } finally {
     await api.put("/api/settings", { data: { network: { subnet: null } } });
   }

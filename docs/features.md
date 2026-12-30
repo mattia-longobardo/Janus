@@ -114,9 +114,14 @@ port-scan schedule.
   start of the range, keeping their order. The gateway and the providers' own IPs (`runtime.infrastructure_ips`)
   are *pinned* and never moved or handed out. With `dry_run=false` it writes the new addresses in two steps (clear,
   then set, to dodge the unique constraint) and logs `group.compacted`.
-- The IP plan page draws the 256 addresses of the subnet as a grid with groups, devices, reserved slots, the
-  quarantine pool (only with a provider that has `QUARANTINE`) and the guest pool (used = guests whose current
-  address is inside it), and downloads `janus-ip-plan.csv` (`name,mac,static_ip,group`, pending devices excluded).
+- The IP plan page draws every address of the subnet (`/16` to `/30`) one `/24` block at a time ("Address block":
+  previous/next and a block picker, opening on the gateway's block) with groups, devices, reserved slots (network and
+  broadcast of the whole subnet, gateway), the quarantine pool (only with a provider that has `QUARANTINE`) and the
+  guest pool (used = guests whose current address is inside it), and downloads `janus-ip-plan.csv`
+  (`name,mac,static_ip,group`, pending devices excluded). The grid (`components/ip-grid.tsx`) is an ARIA `grid` with
+  a roving tabindex: one Tab stop, arrow keys, Home/End (row), Ctrl+Home/End (block), PageUp/PageDown, Enter or
+  Space selects and the inspector says who holds the address. Below 768 px the grid gives way to a list by range
+  (each range with its members and their IPs). It is flat on purpose: no 3D patch panel.
 - The Groups page edits groups (custom colour picker, icon, range, default access, offline alert, scan schedule),
   shows a read-only quarantine row and a Guests row (F11).
 
@@ -124,13 +129,14 @@ port-scan schedule.
 
 **Entry points.** `api/groups.py`; pages `/groups`, `/ip-plan`; `components/compact-group.tsx`,
 `components/custom-color.tsx`, `components/look-picker.tsx`, `components/hours-rule.tsx`,
-`components/ip-plan-export.ts`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
+`components/ip-plan-export.ts`, `components/ip-grid.tsx`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
 
 **Data.** `groups`; `devices.group_id`, `devices.static_ip`.
 
 **Tests.** `test_ipplan.py`, `test_api_groups.py` (incl. `compact_closes_gaps_in_order_and_keeps_pinned_addresses`);
 frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test.tsx`,
-`components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `lib/ipplan.test.ts`.
+`components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `lib/ipplan.test.ts` (/16, /23, /24, /26,
+/30 blocks); e2e `flows.spec.ts` (/23 over two pages), `design.spec.ts` (keyboard, /23 and /26 grids).
 
 **Invariants.**
 
@@ -142,8 +148,6 @@ frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test
 
 - The Close-gaps preview says "The DHCP provider gets the new reservations at once", but `compact_group` only
   commits: the provider receives them at the next reconcile (up to `JANUS_RECONCILE_INTERVAL_S`, 300 s).
-- `lib/ipplan.ts` indexes addresses by their last octet, so the IP plan grid assumes a `/24`, while the backend
-  accepts subnets from `/16` to `/30` (F20).
 
 ---
 
