@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { Button, inputClass } from "@/components/ui";
+import { Button, Led, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useFeatures } from "@/lib/features";
 import { formatDateTime } from "@/lib/format";
@@ -59,23 +59,24 @@ export function QuickApproveCard({ device, groups, onDone }: { device: Device; g
   }
 
   return (
-    <section className="flex flex-col gap-3.5 rounded-[14px] border border-accent-line bg-card p-5">
-      <span className="text-[13px] font-medium text-accent-text">
-        New device · {timeOf(device.first_seen, settings.timezone, settings.time_format)}
+    <section className="flex flex-col gap-3.5">
+      <span className="flex items-center gap-2 text-[13px] font-medium text-accent-text">
+        <Led state="wait" />
+        New device, first seen {timeOf(device.first_seen, settings.timezone, settings.time_format)}
       </span>
-      <h2 className="font-display text-2xl font-medium leading-tight break-all">{device.name}</h2>
+      <h2 className="text-xl font-medium leading-tight [overflow-wrap:anywhere]">{device.name}</h2>
       <div className="flex flex-col gap-2 text-sm">
         <div className="flex justify-between gap-3">
-          <span className="text-faint">MAC</span>
-          <span className="font-mono">{device.mac ?? "—"}</span>
+          <span className="text-text2">MAC</span>
+          <span className="whitespace-nowrap font-mono">{device.mac ?? "—"}</span>
         </div>
         <div className="flex justify-between gap-3">
-          <span className="text-faint">Vendor</span>
+          <span className="text-text2">Vendor</span>
           <span className="truncate">{device.vendor ?? (device.private_mac ? "Private MAC" : "Unknown")}</span>
         </div>
         <div className="flex justify-between gap-3">
-          <span className="text-faint">Current IP</span>
-          <span className="font-mono text-accent-text">{device.last_ip ?? "—"}</span>
+          <span className="text-text2">Current IP</span>
+          <span className="whitespace-nowrap font-mono">{device.last_ip ?? "—"}</span>
         </div>
       </div>
       <input aria-label="Name" className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={64} />
@@ -94,7 +95,7 @@ export function QuickApproveCard({ device, groups, onDone }: { device: Device; g
           {error}
         </p>
       )}
-      <Button variant="primary" className="h-[52px] text-base" disabled={busy} onClick={() => void approve()}>
+      <Button variant="primary" className="h-12 text-base" disabled={busy} onClick={() => void approve()}>
         Approve
       </Button>
       <div className={lanOnly ? "grid grid-cols-2 gap-2.5" : "grid gap-2.5"}>
@@ -118,7 +119,7 @@ export function PendingLinkCard({ device }: { device: Device }) {
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="truncate text-[15px] font-semibold text-text">{device.name}</span>
         <span className="text-xs text-muted">
-          {device.private_mac ? "private MAC" : device.vendor ?? "unknown vendor"} · {timeOf(device.first_seen, settings.timezone, settings.time_format)}
+          {device.private_mac ? "private MAC" : device.vendor ?? "unknown vendor"}, {timeOf(device.first_seen, settings.timezone, settings.time_format)}
         </span>
       </span>
       <ChevronRight className="size-4 text-accent-text" aria-hidden />

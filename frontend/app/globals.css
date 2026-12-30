@@ -224,3 +224,218 @@ body {
 .janus-tree-edge:hover .react-flow__edge-path {
   stroke: var(--accent) !important;
 }
+
+/* Overview "Gate" scene: the LAN as a small isometric patch of floor in CSS 3D (no library). Groups sit on plates
+   behind the gate, pending devices wait in front of it. Devices are boxes with three lit faces, a contact shadow and
+   glass screens; labels live on a flat overlay because CSS 3D does not sort depth. */
+.gate-scene {
+  position: relative;
+  height: 380px;
+  overflow: hidden;
+  perspective: 1600px;
+  perspective-origin: 50% 20%;
+  touch-action: pan-y;
+  contain: layout paint;
+}
+.gate-scene[data-drag="true"] {
+  cursor: grab;
+}
+.gate-world {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 560px;
+  height: var(--gate-h, 300px);
+  margin: calc(var(--gate-h, 300px) / -2) 0 0 -280px;
+  transform-style: preserve-3d;
+  transform: scale(calc(var(--gate-s, 1) * var(--gate-fit, 1))) rotateX(var(--rx, 58deg)) rotateZ(var(--rz, -32deg));
+}
+.gate-floor {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 20px 20px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--scene-floor);
+}
+.gate-plate {
+  position: absolute;
+  border-radius: 6px;
+  transform-style: preserve-3d;
+  transform: translateZ(1px);
+}
+.gate-plate::before,
+.gate-plate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.gate-plate::before {
+  background: var(--pc);
+  opacity: 0.16;
+}
+.gate-plate::after {
+  box-shadow: inset 0 0 0 1px var(--pc);
+  opacity: 0.55;
+}
+.gate-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+}
+.gate-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  white-space: nowrap;
+  border-radius: 4px;
+  background: var(--card);
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line2);
+  pointer-events: none;
+  transform: translate(var(--lx, -999px), var(--ly, 0)) translate(-50%, -100%);
+}
+.gate-dev {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+.gate-sh {
+  position: absolute;
+  inset: -6px;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.32), rgba(0, 0, 0, 0));
+  transform: translate(4px, 4px) translateZ(0.5px);
+}
+.gate-box {
+  position: absolute;
+  transform-style: preserve-3d;
+  transform: translateZ(var(--z, 0px));
+}
+.gate-box > i {
+  position: absolute;
+  display: block;
+}
+.gate-box .t {
+  inset: 0;
+  transform: translateZ(var(--h));
+  border-radius: 3px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%), var(--mt);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+}
+.gate-box .y {
+  left: 0;
+  top: 100%;
+  width: 100%;
+  height: var(--h);
+  transform-origin: top;
+  transform: rotateX(90deg);
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0) 45%), var(--ml);
+}
+.gate-box .x {
+  top: 0;
+  left: 100%;
+  height: 100%;
+  width: var(--h);
+  transform-origin: left;
+  transform: rotateY(-90deg);
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0) 45%), var(--mr);
+}
+.gate-box.round .t {
+  border-radius: 50%;
+}
+.gate-box.scr .y {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 38%), #0b0d10;
+  box-shadow: inset 0 0 0 1.5px var(--ml);
+}
+.gate-box.led .y::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
+  background: var(--led, #3a3f44);
+}
+.gate-dev[data-state="on"] {
+  --led: var(--link);
+}
+.gate-dev[data-state="wait"] {
+  --led: var(--accent);
+}
+.gate-dev.hl .t {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.gate-st {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--off);
+  transform: translateZ(1px);
+}
+.gate-st[data-state="on"] {
+  background: var(--link);
+}
+.gate-st[data-state="wait"] {
+  background: var(--accent);
+}
+.m-graphite { --mt: #41464d; --ml: #2e3237; --mr: #23262a; }
+.m-white { --mt: #fbfbfc; --ml: #dde0e3; --mr: #c8cdd2; }
+.m-alu { --mt: #dce0e4; --ml: #b7bcc2; --mr: #9fa5ac; }
+.m-concrete { --mt: #c4c8cc; --ml: #a6abb0; --mr: #91969c; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .m-graphite { --mt: #565c64; --ml: #3d4248; --mr: #2f3338; }
+  :root:not([data-theme="light"]) .m-white { --mt: #e3e6e9; --ml: #bcc1c6; --mr: #a2a8ae; }
+  :root:not([data-theme="light"]) .m-concrete { --mt: #8f949a; --ml: #6f747a; --mr: #5c6166; }
+}
+:root[data-theme="dark"] .m-graphite { --mt: #565c64; --ml: #3d4248; --mr: #2f3338; }
+:root[data-theme="dark"] .m-white { --mt: #e3e6e9; --ml: #bcc1c6; --mr: #a2a8ae; }
+:root[data-theme="dark"] .m-concrete { --mt: #8f949a; --ml: #6f747a; --mr: #5c6166; }
+@media (prefers-reduced-motion: no-preference) {
+  .gate-scene[data-intro="true"] .gate-dev .t {
+    animation: gate-rise 600ms var(--ease) both;
+    animation-delay: var(--d);
+  }
+  .gate-dev[data-state="wait"] .gate-box.led .y::after,
+  .gate-st[data-state="wait"] {
+    animation: janus-blink 1.6s steps(2, jump-none) infinite;
+  }
+}
+@keyframes gate-rise {
+  from {
+    transform: translateZ(0);
+    opacity: 0;
+  }
+}
+.gate-caption {
+  position: absolute;
+  left: 20px;
+  bottom: 16px;
+  z-index: 2;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-size: 13px;
+  color: var(--text2);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  .gate-scene {
+    height: 240px;
+  }
+  .gate-world {
+    --gate-s: 0.56;
+  }
+  .gate-label,
+  .gate-caption {
+    display: none;
+  }
+}
