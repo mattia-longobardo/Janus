@@ -166,7 +166,6 @@ test("KNOWN BUG F16: the event type filter offers sync.mode, group.compacted and
 });
 
 test("KNOWN BUG F2: Close gaps preview does not promise an immediate provider write", async ({ page }) => {
-  test.fail(true, "compact_group only commits; the provider gets the change at the next reconcile");
   const api = page.request;
   // A group with a gap: its only member sits at the end of the range, so the preview has a move.
   const name = `Gaps ${tag()}`;

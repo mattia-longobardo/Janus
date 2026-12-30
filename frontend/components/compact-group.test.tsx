@@ -20,6 +20,9 @@ describe("CompactGroup", () => {
     await userEvent.click(screen.getByRole("button", { name: /Close gaps/ }));
     expect(await screen.findByText("1 device will get a new address")).toBeTruthy();
     expect(screen.getByText(/Gateway \(192.168.1.1\)/)).toBeTruthy();
+    // Bug #7: compacting only saves; the provider is written at the next sync, never "at once".
+    expect(screen.queryByText(/at once/)).toBeNull();
+    expect(screen.getByText(/at the next sync/)).toBeTruthy();
     expect(String(fetchSpy.mock.calls[0][0])).toBe("/api/groups/7/compact?dry_run=true");
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());

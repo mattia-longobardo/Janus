@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { ApproveForm } from "@/components/approve-form";
+import { SyncNow } from "@/components/sync-now";
 import { InfoCard, InfoRow } from "@/components/device-info";
 import { Card, Notice } from "@/components/ui";
 import { describeEvent } from "@/lib/events";
@@ -54,6 +55,7 @@ export default function PendingPage() {
         <span className="text-ok hover:text-text">← Back to overview</span>
       </Link>
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
+      {notice && <SyncNow hint="Approvals are written at once in apply mode; Sync now retries what the provider missed." />}
       {devicesRes.error && <Notice tone="error">{devicesRes.error}</Notice>}
       {!devicesRes.loading && pending.length === 0 && (
         <>

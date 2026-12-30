@@ -3,6 +3,7 @@
 import { ListOrdered } from "lucide-react";
 import { useState } from "react";
 
+import { SyncNow } from "@/components/sync-now";
 import { Button } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import type { Group } from "@/lib/types";
@@ -23,6 +24,7 @@ interface CompactResult {
 export function CompactGroup({ group, onDone, onError }: { group: Group; onDone: (text: string) => void; onError: (text: string) => void }) {
   const [preview, setPreview] = useState<CompactResult>();
   const [busy, setBusy] = useState(false);
+  const [applied, setApplied] = useState(false);
 
   async function load() {
     setBusy(true);
@@ -40,6 +42,7 @@ export function CompactGroup({ group, onDone, onError }: { group: Group; onDone:
     try {
       const result = await api.post<CompactResult>(`/groups/${group.id}/compact?dry_run=false`);
       setPreview(undefined);
+      setApplied(result.moves.length > 0);
       onDone(`${group.name}: ${result.moves.length} address${result.moves.length === 1 ? "" : "es"} renumbered. Devices switch at their next renewal or restart.`);
     } catch (err) {
       onError(errorText(err));
@@ -56,6 +59,7 @@ export function CompactGroup({ group, onDone, onError }: { group: Group; onDone:
           <ListOrdered className="size-4" aria-hidden />
           Close gaps
         </Button>
+        {applied && <div className="basis-full"><SyncNow /></div>}
       </div>
     );
   }
@@ -87,7 +91,10 @@ export function CompactGroup({ group, onDone, onError }: { group: Group; onDone:
         </p>
       )}
       {preview.moves.length > 0 && (
-        <p className="text-xs text-muted">The DHCP provider gets the new reservations at once; each device switches at its next DHCP renewal or restart.</p>
+        <p className="text-xs text-muted">
+          Janus saves the new addresses now; the DHCP provider gets them at the next sync (within 5 minutes, or Sync now;
+          never in dry-run). Each device switches at its next DHCP renewal or restart.
+        </p>
       )}
       <div className="flex justify-end gap-2">
         <Button onClick={() => setPreview(undefined)} disabled={busy}>

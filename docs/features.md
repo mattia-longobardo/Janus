@@ -113,7 +113,11 @@ port-scan schedule.
 - `POST /api/groups/{id}/compact?dry_run=true|false` ("Close gaps"): renumbers the members with a static IP from the
   start of the range, keeping their order. The gateway and the providers' own IPs (`runtime.infrastructure_ips`)
   are *pinned* and never moved or handed out. With `dry_run=false` it writes the new addresses in two steps (clear,
-  then set, to dodge the unique constraint) and logs `group.compacted`.
+  then set, to dodge the unique constraint) and logs `group.compacted`. It only saves: the DHCP provider gets the
+  new reservations at the next reconcile (`JANUS_RECONCILE_INTERVAL_S`, 300 s), as the preview says.
+- "Sync now" (`components/sync-now.tsx`, admins only, shown with a DHCP provider that takes reservations) appears
+  after Close gaps and after an approval on `/pending`: in `apply` it calls `POST /api/sync/apply` and shows the
+  counts; in `dry-run` it writes nothing, shows the counts of `GET /api/sync/plan` and says how to enable writes.
 - The IP plan page draws the 256 addresses of the subnet as a grid with groups, devices, reserved slots, the
   quarantine pool (only with a provider that has `QUARANTINE`) and the guest pool (used = guests whose current
   address is inside it), and downloads `janus-ip-plan.csv` (`name,mac,static_ip,group`, pending devices excluded).
@@ -122,14 +126,14 @@ port-scan schedule.
 
 **Configure.** Nothing beyond the network settings (F20).
 
-**Entry points.** `api/groups.py`; pages `/groups`, `/ip-plan`; `components/compact-group.tsx`,
+**Entry points.** `api/groups.py`; pages `/groups`, `/ip-plan`; `components/compact-group.tsx`, `components/sync-now.tsx`,
 `components/custom-color.tsx`, `components/look-picker.tsx`, `components/hours-rule.tsx`,
 `components/ip-plan-export.ts`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
 
 **Data.** `groups`; `devices.group_id`, `devices.static_ip`.
 
 **Tests.** `test_ipplan.py`, `test_api_groups.py` (incl. `compact_closes_gaps_in_order_and_keeps_pinned_addresses`);
-frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test.tsx`,
+frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test.tsx`, `components/sync-now.test.tsx`,
 `components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `lib/ipplan.test.ts`.
 
 **Invariants.**
@@ -140,8 +144,6 @@ frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test
 
 **Open questions.**
 
-- The Close-gaps preview says "The DHCP provider gets the new reservations at once", but `compact_group` only
-  commits: the provider receives them at the next reconcile (up to `JANUS_RECONCILE_INTERVAL_S`, 300 s).
 - `lib/ipplan.ts` indexes addresses by their last octet, so the IP plan grid assumes a `/24`, while the backend
   accepts subnets from `/16` to `/30` (F20).
 
