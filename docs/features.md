@@ -1102,7 +1102,10 @@ commands registered by each spec's `cli` hook (Pi-hole: `preflight`, `backup`, `
 `lib/use-resource.ts` reloads on an interval, on window focus, when the tab becomes visible and after every
 successful write (`janus:changed` event from `lib/api.ts`); a `401` sends the browser to the login page. Times are
 formatted in the configured zone and format (`lib/format.ts`). Theme: system/light/dark, stored in `localStorage`
-(`janus.theme`), applied before paint by an inline script. Overview has a `/` keyboard shortcut for search.
+(`janus.theme`), applied before paint by an inline script (it carries the CSP nonce, F28). Pages render on the
+server without errors: client components use `lib/auth/client.ts` (better-auth's vanilla client plus a session
+hook on the app's React; `better-auth/react` would load a second React through `serverExternalPackages` and fail
+SSR) and keep their first render identical on server and client (theme choice, time-zone list read after mount). Overview has a `/` keyboard shortcut for search.
 
 **Entry points.** `app/layout.tsx`, `app/(app)/layout.tsx`, `components/shell.tsx`, `components/sidebar.tsx`,
 `components/ui.tsx`, `components/theme-toggle.tsx`, `lib/api.ts`, `lib/use-resource.ts`, `lib/use-now.ts`,

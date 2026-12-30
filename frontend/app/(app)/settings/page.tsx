@@ -89,12 +89,15 @@ export default function SettingsPage() {
   const [net, setNet] = useState<NetDraft>(() => toDraft(settings));
   const [netError, setNetError] = useState<{ field: NetworkField; text: string }>();
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string }>();
+  // Node and the browser ship different ICU zone lists and labels: build the list after hydration only (bug #1).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const zones = useMemo(() => {
-    const list = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+    const list = mounted && typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
     const all = list.includes(settings.timezone) ? list : [settings.timezone, ...list];
     const now = new Date();
-    return all.map((zone) => ({ zone, label: zoneLabel(zone, now) }));
-  }, [settings.timezone]);
+    return all.map((zone) => ({ zone, label: mounted ? zoneLabel(zone, now) : zone }));
+  }, [settings.timezone, mounted]);
 
   useEffect(() => setGeneral({ timezone: settings.timezone, time_format: settings.time_format }), [settings.timezone, settings.time_format]);
   useEffect(() => setNet(toDraft(settings)), [settings]);

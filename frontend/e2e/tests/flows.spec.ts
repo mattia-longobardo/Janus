@@ -144,7 +144,6 @@ test("theme choice persists across reloads (F30)", async ({ page }) => {
 });
 
 test("KNOWN BUG: /settings renders on the server without a 500 and keeps the theme", async ({ page }) => {
-  test.fail(true, "better-auth useSession runs during SSR with a second React copy (serverExternalPackages): 500, client re-render drops data-theme");
   await page.goto("/devices");
   await page.evaluate(() => localStorage.setItem("janus.theme", "dark"));
   try {
