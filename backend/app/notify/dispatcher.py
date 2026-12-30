@@ -13,6 +13,7 @@ from app.maintenance import Window, alerts_muted
 from app.models import Device, Event, Setting
 from app.notify.channels import NotifyError
 from app.notify.debounce import Debouncer
+from app.notify.delivery import load_delivery, mark, save_delivery
 from app.notify.policy import channels_for, suppressed_by_schedule
 from app.notify.render import Message, render
 from app.notify.store import NotifySettings, effective_priority, load_notify_settings, load_priorities, load_rules
@@ -96,6 +97,7 @@ def dispatch_pending(
     priorities = load_priorities(db)
     ready = {name for name, sender in senders.items() if sender.ready(ns)}
     down_delivered: dict[str, bool] = dict(_value(db, DOWN_DELIVERED_KEY, {}))
+    delivery = load_delivery(db)
     now_local = now.astimezone(tz)
     muted_now = alerts_muted(windows, now, tz)
 
@@ -107,19 +109,21 @@ def dispatch_pending(
         message = render(event, device.name if device else None, base_url=base_url, tz=tz,
                          quarantine_active=quarantine_active)
         message = replace(message, priority=effective_priority(event.type, priorities))
-        transient = []
+        transient: dict[str, str] = {}
         for channel in entry["channels"]:
             if channel in entry["sent"] or channel in entry["skip"]:
                 continue
             try:
                 senders[channel].send(message, ns)
                 entry["sent"].append(channel)
+                mark(delivery, channel, now)
             except NotifyError as exc:
                 if exc.permanent:
                     entry["skip"].append(channel)
                     entry["errors"].append(f"{channel}: {exc}")
+                    mark(delivery, channel, now, str(exc))
                 else:
-                    transient.append(f"{channel}: {exc}")
+                    transient[channel] = str(exc)
         service = (event.payload or {}).get("service", "")
         if entry["sent"] and event.type == "infra.down":
             down_delivered[service] = True
@@ -127,10 +131,13 @@ def dispatch_pending(
             down_delivered.pop(service, None)
         if transient:
             entry["attempts"] += 1
+            failed = [f"{channel}: {error}" for channel, error in transient.items()]
             if entry["attempts"] < max_attempts:
-                log.warning("notification for event %s failed (%s), will retry", event.id, "; ".join(transient))
+                log.warning("notification for event %s failed (%s), will retry", event.id, "; ".join(failed))
                 return True
-            entry["errors"].extend(transient)
+            entry["errors"].extend(failed)
+            for channel, error in transient.items():
+                mark(delivery, channel, now, error)
         if entry["errors"]:
             record_event(db, "notify.failed", event.mac, {"event_id": event.id, "errors": entry["errors"]})
         return False
@@ -185,5 +192,6 @@ def dispatch_pending(
 
     db.merge(Setting(key=PENDING_KEY, value=kept[-MAX_PENDING:]))
     db.merge(Setting(key=DOWN_DELIVERED_KEY, value=down_delivered))
+    save_delivery(db, delivery)
     db.flush()
     return processed

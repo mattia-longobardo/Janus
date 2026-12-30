@@ -4,18 +4,19 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { RulesTable } from "@/app/(app)/notifications/rules-table";
+import { ChannelDeliveryStatus } from "@/components/channel-delivery";
 import { Button, Card, Checkbox, Field, Notice, PageHeader, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useFeatures } from "@/lib/features";
 import { useSettings } from "@/lib/settings-context";
-import type { NotifySettings, Rule } from "@/lib/types";
+import type { ChannelDelivery, NotifySettings, Rule } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 
 export default function NotificationsPage() {
   const { settings: app } = useSettings();
   const { features } = useFeatures();
   const channels = (["email", "gotify"] as const).filter((c) => features?.notify?.[c]);
-  const res = useResource<{ settings: NotifySettings; rules: Rule[] }>("/notifications");
+  const res = useResource<{ settings: NotifySettings; rules: Rule[]; delivery?: Record<"email" | "gotify", ChannelDelivery> }>("/notifications");
   const [draft, setDraft] = useState<NotifySettings>();
   const saved = useRef<NotifySettings>(undefined);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string }>();
@@ -112,6 +113,7 @@ export default function NotificationsPage() {
                 onKeyDown={(e) => e.key === "Enter" && commit()}
               />
             </Field>
+            <ChannelDeliveryStatus status={res.data.delivery?.email} />
             <div className="flex justify-end">
               <Button onClick={() => void test("email")}>Send test</Button>
             </div>
@@ -129,6 +131,7 @@ export default function NotificationsPage() {
             <Field label="Server" hint="Priority: set per event below (0 silent · 4 normal · 8 high · 10 max).">
               <input className={`${inputClass} font-mono text-text2`} value={app.channels.gotify_url || "not configured"} readOnly />
             </Field>
+            <ChannelDeliveryStatus status={res.data.delivery?.gotify} />
             <div className="flex justify-end">
               <Button onClick={() => void test("gotify")}>Send test</Button>
             </div>

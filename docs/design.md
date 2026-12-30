@@ -239,6 +239,7 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 | `notify.settings`, `notify.priorities` | Notifications page | switches, quiet hours, recipient, priority overrides |
 | `notify.gotify`, `notify.email` | Settings → Integrations | channel overrides (secrets sealed) |
 | `notify.cursor`, `notify.pending`, `notify.down_delivered` | dispatcher | outbox state |
+| `notify.delivery` | dispatcher | last delivery and last failure per channel (shown on `/notifications`) |
 | `auth.config` | Settings → Sign-in & users | OIDC providers (secrets sealed), allowlist |
 | `guests.settings` | Groups → Guests | removal rules, colour, icon |
 | `identity.cursor` | identity job | last sighting walked |

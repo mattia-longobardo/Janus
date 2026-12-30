@@ -86,6 +86,13 @@ export interface NotifySettings {
   gotify_enabled: boolean;
 }
 
+/** Last delivery result of one channel (`GET /api/notifications` → `delivery`). */
+export interface ChannelDelivery {
+  last_success_at: string | null;
+  last_failure_at: string | null;
+  last_error: string | null;
+}
+
 export interface Rule {
   event_type: string;
   label: string;

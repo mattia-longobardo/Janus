@@ -9,6 +9,7 @@ from app.maintenance import Window
 from app.models import Access, Device, Event, NotificationRule, Setting
 from app.notify.channels import NotifyError
 from app.notify.debounce import MemoryDebouncer
+from app.notify.delivery import load_delivery
 from app.notify.dispatcher import dispatch_pending
 from app.notify.store import NotifySettings, default_rule_rows, save_notify_settings, save_priorities
 
@@ -287,3 +288,34 @@ def test_notifications_off_drop_instead_of_deferring(db, env):
     emit(db, "security.new_port", "00:00:5E:00:53:42", {"port": 8080}, when=at(1, 23, 30))
     run(now=at(1, 23, 31))
     assert db.get(Setting, "notify.pending").value == []
+
+
+def test_delivery_status_records_the_last_success_per_channel(db, env):
+    _, run = env
+    emit(db, "device.new", "00:00:5E:00:53:50")
+    run()
+    delivery = load_delivery(db)
+    assert delivery["email"]["last_success_at"] == NOON.isoformat()
+    assert delivery["gotify"] == {"last_success_at": NOON.isoformat(), "last_failure_at": None, "last_error": None}
+
+
+def test_delivery_status_records_a_permanent_failure_at_once(db, env):
+    senders, run = env
+    senders["gotify"] = FakeSender(fail_times=99, permanent=True)
+    emit(db, "device.new", "00:00:5E:00:53:51")
+    run()
+    delivery = load_delivery(db)
+    assert delivery["gotify"]["last_failure_at"] == NOON.isoformat()
+    assert delivery["gotify"]["last_error"] == "boom" and delivery["gotify"]["last_success_at"] is None
+    assert delivery["email"]["last_failure_at"] is None
+
+
+def test_delivery_status_records_a_transient_failure_only_after_the_last_retry(db, env):
+    senders, run = env
+    senders["gotify"].fail_times = 99
+    emit(db, "device.new", "00:00:5E:00:53:52")
+    for _ in range(4):
+        run()
+    assert load_delivery(db)["gotify"]["last_failure_at"] is None
+    run(now=NOON + timedelta(minutes=5))
+    assert load_delivery(db)["gotify"]["last_failure_at"] == (NOON + timedelta(minutes=5)).isoformat()

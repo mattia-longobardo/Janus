@@ -743,13 +743,17 @@ muting, debouncing and retries.
   - debounce: one notification per `type:subject` per hour (Redis db 3, `RedisDebouncer`; `notify.test` exempt);
   - delivery: permanent failures (4xx except 408/429, SMTP auth/refused) are not retried; transient ones are retried
     on the next rounds up to 5 attempts (pending entries kept in `notify.pending`, at most 200); errors become
-    `notify.failed`.
+    `notify.failed`;
+  - delivery status (`notify/delivery.py`, setting `notify.delivery`): per channel the time of the last delivery and
+    of the last final failure (permanent, or transient after the last retry) with its error (max 300 chars).
 - Rendering (`notify/render.py`): one title/body/link per type, local time, names the provider and service
   (`dhcp`/`dns`/legacy `pihole`), `device.new` wording depends on whether quarantine is active (`apply`).
-- API: `GET /api/notifications` (settings + rules with effective/default priority), `PUT /settings`, `PUT /rules`
+- API: `GET /api/notifications` (settings + rules with effective/default priority + `delivery` per channel), `PUT /settings`, `PUT /rules`
   (unknown type → 422; priority equal to the default drops the override), `POST /test/{channel}` (404 unknown,
   409 not configured).
-- Page `/notifications` (listed only when a channel is ready): global switch, per-channel cards with "Send test",
+- Page `/notifications` (listed only when a channel is ready): global switch, per-channel cards with "Send test" and
+  the delivery status ("Last delivered", "Last failure" with the error, red while the last outcome is a failure;
+  `components/channel-delivery.tsx`),
   rules table (columns only for ready channels, priority column only with Gotify), quiet hours.
 
 **Configure.** Settings → Integrations (F18); `/notifications`; `REDIS_PASSWORD` for debouncing.
@@ -758,11 +762,12 @@ muting, debouncing and retries.
 (`rules-table.tsx`).
 
 **Data.** `events` (outbox), `notification_rules`, settings `notify.cursor`, `notify.pending`,
-`notify.down_delivered`, `notify.settings`, `notify.priorities`.
+`notify.down_delivered`, `notify.delivery`, `notify.settings`, `notify.priorities`.
 
 **Tests.** `test_dispatcher.py`, `test_notify_policy.py`, `test_notify_render.py`, `test_notify_channels.py`,
 `test_api_notifications.py`, `test_worker.py` (`dispatch_once_delivers`), `test_migrations.py`
-(`migration_seeds_default_window_and_rules`); frontend `app/(app)/notifications/rules.test.tsx`, `lib/nav.test.ts`.
+(`migration_seeds_default_window_and_rules`); frontend `app/(app)/notifications/rules.test.tsx`, `lib/nav.test.ts`,
+`components/channel-delivery.test.tsx`.
 
 **Invariants.**
 

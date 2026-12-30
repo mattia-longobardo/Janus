@@ -11,6 +11,7 @@ from app.models import NotificationRule
 from app.notify.catalog import CATALOG, CHANNELS
 from app.notify.config import EMAIL as EMAIL_STORE
 from app.notify.config import GOTIFY, channel_ready
+from app.notify.delivery import load_delivery
 from app.notify.store import (
     MAX_PRIORITY,
     MIN_PRIORITY,
@@ -73,7 +74,7 @@ def _rules(db: Session) -> list[dict[str, Any]]:
 
 @router.get("")
 def get_notifications(db: Session = Depends(get_db)) -> dict[str, Any]:
-    return {"settings": asdict(load_notify_settings(db)), "rules": _rules(db)}
+    return {"settings": asdict(load_notify_settings(db)), "rules": _rules(db), "delivery": load_delivery(db)}
 
 
 @router.get("/channels")
