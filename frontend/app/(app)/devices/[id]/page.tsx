@@ -110,13 +110,13 @@ export default function DevicePage() {
   return (
     <div className="flex flex-col gap-5">
       <Link href={fromMap ? "/map" : "/devices"} className="self-start text-sm no-underline">
-        <span className="text-ok hover:text-text">{fromMap ? "← Network map" : "← All devices"}</span>
+        <span className="inline-flex min-h-6 items-center text-text2 underline underline-offset-4 hover:text-text">{fromMap ? "Network map" : "All devices"}</span>
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex min-w-0 items-center gap-4">
           <IconTile Icon={Icon} color={color} size={56} />
           <div className="flex min-w-0 flex-col gap-1.5">
-            <h1 className="break-words font-display text-[30px] font-bold tracking-[-0.02em] lg:text-[34px]">{device.name}</h1>
+            <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">{device.name}</h1>
             <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-muted">
               <span className="flex items-center gap-1.5">
                 <StatusDot online={device.online} />
@@ -222,7 +222,7 @@ export default function DevicePage() {
 
       <section className="rounded-[14px] border border-line bg-card px-6 py-5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="font-display text-[19px] font-bold">Open ports</h2>
+          <h2 className="text-base font-medium">Open ports</h2>
           <span className="font-mono text-xs text-muted">
             nmap -sV · {group?.scan_enabled ? `every ${group.scan_interval_hours} h for ${group.name}` : "manual scans only"}
           </span>
@@ -275,7 +275,7 @@ export default function DevicePage() {
       <div className={clsx("grid items-stretch gap-5", dnsLog && "lg:grid-cols-[1.4fr_1fr]")}>
         {dnsLog && <DnsCard device={device} />}
         <section className="rounded-[14px] border border-line bg-card px-6 py-5">
-          <h2 className="mb-3 font-display text-[19px] font-bold">What to do</h2>
+          <h2 className="mb-3 text-base font-medium">What to do</h2>
           <ul className="flex flex-col gap-3">
             {adviceList(device, services, settings.scan_window).map((tip) => (
               <li key={tip} className="grid grid-cols-[14px_1fr] gap-2.5 text-sm text-text2">
@@ -288,7 +288,7 @@ export default function DevicePage() {
       </div>
 
       <section className="rounded-[14px] border border-line bg-card px-6 py-5">
-        <h2 className="mb-2 font-display text-[19px] font-bold">Recent events</h2>
+        <h2 className="mb-2 text-base font-medium">Recent events</h2>
         <EventList events={eventsRes.data ?? []} />
       </section>
     </div>
@@ -303,9 +303,9 @@ function DnsCard({ device }: { device: Device }) {
     <section className="rounded-[14px] border border-line bg-card px-6 py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
-          <h2 className="font-display text-[19px] font-bold">DNS activity</h2>
+          <h2 className="text-base font-medium">DNS activity</h2>
           <Link href={`/devices/${device.id}/dns`} className="text-sm no-underline">
-            <span className="text-ok hover:text-text">Analyse →</span>
+            <span className="inline-flex min-h-6 items-center text-text2 underline underline-offset-4 hover:text-text">Analyse</span>
           </Link>
         </div>
         <select aria-label="Period" className={`${inputClass.replace("w-full ", "")} w-40`} value={hours} onChange={(e) => setHours(Number(e.target.value))}>

@@ -34,7 +34,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
   return (
     <div className="flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-5">
       <span className="text-[13px] text-muted">{label}</span>
-      <span className={`font-display text-[32px] font-bold leading-none ${tone ?? "text-text"}`}>{value}</span>
+      <span className={`font-mono text-[28px] font-medium leading-none ${tone ?? "text-text"}`}>{value}</span>
       {note && <span className="font-mono text-xs text-faint">{note}</span>}
     </div>
   );
@@ -135,11 +135,11 @@ export default function DnsAnalysisPage() {
   return (
     <div className="flex flex-col gap-5">
       <Link href={`/devices/${id}`} className="self-start text-sm no-underline">
-        <span className="text-ok hover:text-text">← {device?.name ?? "Device"}</span>
+        <span className="inline-flex min-h-6 items-center text-text2 underline underline-offset-4 hover:text-text">{device?.name ?? "Device"}</span>
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[32px] font-bold tracking-[-0.02em] lg:text-4xl">DNS activity</h1>
+          <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">DNS activity</h1>
           <p className="font-mono text-[13px] text-faint">
             {device ? `${device.name} · ${device.last_ip ?? "no IP"}` : "…"} · from {dnsLabel} query log
           </p>
@@ -181,14 +181,14 @@ export default function DnsAnalysisPage() {
           </div>
 
           <section className="rounded-[14px] border border-line bg-card px-6 py-5">
-            <h2 className="mb-4 font-display text-[19px] font-bold">Over time</h2>
+            <h2 className="mb-4 text-base font-medium">Over time</h2>
             <Timeline buckets={data.timeline} bucketSeconds={data.bucket_seconds} tz={tz} timeFormat={tf} />
           </section>
 
           <div className="grid items-stretch gap-5 lg:grid-cols-[1.6fr_1fr]">
             <section className="overflow-hidden rounded-[14px] border border-line bg-card">
               <div className="flex flex-wrap items-center gap-3 px-5 py-4">
-                <h2 className="mr-auto font-display text-[19px] font-bold">Domains</h2>
+                <h2 className="mr-auto text-base font-medium">Domains</h2>
                 <input
                   type="search"
                   aria-label="Search domains"
@@ -216,7 +216,7 @@ export default function DnsAnalysisPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-y border-line text-left text-xs uppercase tracking-[.06em] text-faint">
+                    <tr className="border-y border-line text-left text-xs text-faint">
                       {COLUMNS.map((c) => {
                         const active = sort.key === c.key;
                         const Arrow = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
@@ -227,7 +227,7 @@ export default function DnsAnalysisPage() {
                             aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
                             className={`px-4 py-1.5 font-medium ${c.className ?? ""}`}
                           >
-                            <button type="button" onClick={() => toggle(c.key)} className={`inline-flex h-8 items-center gap-1.5 uppercase tracking-[.06em] hover:text-text ${active ? "text-text" : ""}`}>
+                            <button type="button" onClick={() => toggle(c.key)} className={`inline-flex h-8 items-center gap-1.5 hover:text-text ${active ? "text-text" : ""}`}>
                               {c.label}
                               <Arrow aria-hidden className={`size-3.5 ${active ? "" : "opacity-40"}`} />
                             </button>
@@ -275,15 +275,15 @@ export default function DnsAnalysisPage() {
 
             <div className="flex flex-col gap-5">
               <section className="rounded-[14px] border border-line bg-card px-6 py-5">
-                <h2 className="mb-3 font-display text-[19px] font-bold">Blocked domains</h2>
+                <h2 className="mb-3 text-base font-medium">Blocked domains</h2>
                 <BarList rows={data.blocked_domains.slice(0, 10).map((d) => ({ label: d.domain, count: d.count }))} tone="bg-bad" />
               </section>
               <section className="rounded-[14px] border border-line bg-card px-6 py-5">
-                <h2 className="mb-3 font-display text-[19px] font-bold">Top base domains</h2>
+                <h2 className="mb-3 text-base font-medium">Top base domains</h2>
                 <BarList rows={data.base_domains.slice(0, 8).map((d) => ({ label: d.domain, count: d.count }))} />
               </section>
               <section className="rounded-[14px] border border-line bg-card px-6 py-5">
-                <h2 className="mb-3 font-display text-[19px] font-bold">Query types</h2>
+                <h2 className="mb-3 text-base font-medium">Query types</h2>
                 <BarList rows={data.query_types.map((t) => ({ label: t.type, count: t.count }))} tone="bg-accent" />
                 {data.statuses.length > 0 && (
                   <>

@@ -45,7 +45,7 @@ export default function DevicesPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[32px] font-bold tracking-[-0.02em] lg:text-4xl">Devices</h1>
+          <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">Devices</h1>
           <p className="font-mono text-[13px] text-faint">
             {devices.length} known · {online} online · {devices.filter((d) => d.access === "pending").length} pending
           </p>

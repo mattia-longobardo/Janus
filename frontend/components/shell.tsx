@@ -18,6 +18,9 @@ export function Shell({
   return (
     <SettingsProvider>
       <FeaturesProvider>
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <div className="min-h-dvh lg:flex">
           <Sidebar open={open} onClose={() => setOpen(false)} user={user} />
           <div className="min-w-0 flex-1">
@@ -27,12 +30,13 @@ export function Shell({
                 type="button"
                 aria-label="Open menu"
                 onClick={() => setOpen(true)}
-                className="flex size-11 items-center justify-center rounded-lg border border-line2"
+                aria-expanded={open}
+                className="flex size-11 items-center justify-center rounded-lg hover:bg-card2"
               >
                 <Menu className="size-5" />
               </button>
             </header>
-            <main className="mx-auto max-w-[1500px] px-4 py-6 lg:px-10 lg:py-9">
+            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1560px] px-4 pb-12 pt-5 outline-none lg:px-8 lg:pt-7">
               {children}
             </main>
           </div>

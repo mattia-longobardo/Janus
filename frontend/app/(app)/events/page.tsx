@@ -73,7 +73,7 @@ export default function EventsPage() {
       {error && <Notice tone="error">{error}</Notice>}
       <Card className="px-6 py-[22px]">
         <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <h2 className="font-display text-[19px] font-bold">Events</h2>
+          <h2 className="text-base font-medium">Events</h2>
           <div className="flex flex-col gap-3 sm:flex-row">
             <label className="sm:w-60">
               <span className="sr-only">Event type</span>

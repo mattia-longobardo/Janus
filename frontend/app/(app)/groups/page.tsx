@@ -21,7 +21,7 @@ import { useResource } from "@/lib/use-resource";
 import { GuestEditor } from "./guest-editor";
 
 const ROW = "grid grid-cols-[34px_1fr_90px_56px] items-center gap-3.5 px-4 sm:grid-cols-[34px_1fr_110px_60px_120px]";
-const HEAD = "text-xs font-medium uppercase tracking-[.06em] text-faint";
+const HEAD = "text-xs font-medium text-faint";
 
 type Draft = Omit<Group, "id" | "device_count">;
 const EMPTY: Draft = {
@@ -214,7 +214,7 @@ function GroupEditor({
     <Card className="p-6">
       <form onSubmit={save} className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-[22px] font-bold">{group ? draft.name || group.name : "New group"}</h2>
+          <h2 className="text-base font-medium">{group ? draft.name || group.name : "New group"}</h2>
           {group && usage && (
             <span className="font-mono text-xs text-faint">
               {group.device_count} devices · {usage.used}/{usage.total} IPs used

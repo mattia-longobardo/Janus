@@ -338,3 +338,13 @@ history and the existing docs.
     treat it as a deliberate gap, not an accident.
 17. **Local identification only.** Vendors from the offline IEEE file, identity from passive announcements, DNS
     from the provider's log: no device data leaves the LAN.
+18. **Visual direction A "Patch panel" (PERS-1094).** The UI reads like a rack at night: graphite neutrals in light and
+    dark, amber only for pending devices and the primary action, link green for online, red for blocked. The status
+    signature is a square port LED (`Led` in `components/ui.tsx`, `.led` in `app/globals.css`); the pending LED blinks
+    only without `prefers-reduced-motion`. Type: Bricolage Grotesque 500 for page titles only, IBM Plex Sans for the UI
+    and card titles, IBM Plex Mono only for IPs, MACs and counts. Tokens keep their names (`--muted`, `--faint`,
+    `--ok`, ...) so pages did not change markup; every text token passes 4.5:1 on `--bg`, `--side`, `--card` and
+    `--card2`; `--ok` is the text green and `--link` the LED green. Template signs were removed: no uppercase tracked
+    table headers, no mono `·` meta lines (pages use `Facts`), no `→` on links, no tinted icon tiles (a neutral tile
+    with a group swatch). Destructive row actions sit behind a row menu (`components/row-menu.tsx`). *Rejected:*
+    direction B (keep the warm cream palette, fix bugs only): cheaper, but no distinct identity and no 3D.

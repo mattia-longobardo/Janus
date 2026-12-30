@@ -60,10 +60,10 @@ export function QuickApproveCard({ device, groups, onDone }: { device: Device; g
 
   return (
     <section className="flex flex-col gap-3.5 rounded-[14px] border border-accent-line bg-card p-5">
-      <span className="text-xs font-semibold uppercase tracking-[.08em] text-accent-text">
+      <span className="text-[13px] font-medium text-accent-text">
         New device · {timeOf(device.first_seen, settings.timezone, settings.time_format)}
       </span>
-      <h2 className="font-display text-[28px] font-bold leading-tight break-all">{device.name}</h2>
+      <h2 className="font-display text-2xl font-medium leading-tight break-all">{device.name}</h2>
       <div className="flex flex-col gap-2 text-sm">
         <div className="flex justify-between gap-3">
           <span className="text-faint">MAC</span>

@@ -104,7 +104,7 @@ export function DeviceTable({
       <div className="overflow-x-auto">
         <table className="w-full min-w-[920px] text-sm [&_td]:whitespace-nowrap">
           <thead>
-            <tr className="border-y border-line text-left text-xs uppercase tracking-[.06em] text-faint">
+            <tr className="border-y border-line text-left text-xs text-faint">
               {COLUMNS.map((column) => {
                 const active = sort?.key === column.key;
                 const Arrow = !active ? ArrowUpDown : sort.dir === "asc" ? ArrowUp : ArrowDown;
@@ -118,7 +118,7 @@ export function DeviceTable({
                     <button
                       type="button"
                       onClick={() => toggleSort(column.key)}
-                      className={`-mx-1.5 inline-flex h-8 items-center gap-1.5 rounded px-1.5 uppercase tracking-[.06em] hover:text-text ${active ? "text-text" : ""}`}
+                      className={`-mx-1.5 inline-flex h-8 items-center gap-1.5 rounded px-1.5 hover:text-text ${active ? "text-text" : ""}`}
                     >
                       {column.label}
                       <Arrow aria-hidden className={`size-3.5 ${active ? "" : "opacity-40"}`} />

@@ -4,86 +4,98 @@
 @source "../components";
 @source "../lib";
 
+/* Direction A "Patch panel": graphite neutrals, amber only for pending and the primary action, link green for
+   online, red for blocked. Every text token passes WCAG AA (4.5:1) on --bg, --side, --card and --card2. */
 :root {
-  --bg: #f4f2ec;
-  --side: #ebe8e0;
+  --bg: #f5f6f7;
+  --side: #eceef0;
   --card: #ffffff;
-  --card2: #f8f6f1;
-  --line: #e2ddd2;
-  --line2: #cfc9bc;
-  --row: #eeeae1;
-  --text: #17191b;
-  --text2: #33383c;
-  --muted: #555c61;
-  --faint: #646b70;
-  --accent: #d08a2e;
-  --accent-text: #8a5310;
-  --accent-ink: #1a1204;
-  --accent-soft: #fbf1e1;
-  --accent-line: #e6c28a;
-  --ok: #1f6fc4;
-  --off: #a3a8ab;
-  --bad: #b8432a;
-  --inv-bg: #17191b;
+  --card2: #eef0f2;
+  --line: #e1e4e7;
+  --line2: #c3c8cd;
+  --row: #eef0f2;
+  --text: #15181b;
+  --text2: #474e55;
+  --muted: #555c63;
+  --faint: #636b73;
+  --accent: #d9932f;
+  --accent-text: #93580c;
+  --accent-ink: #1c1304;
+  --accent-soft: #fbf2e4;
+  --accent-line: #e9c58f;
+  --ok: #187449;
+  --link: #1f8a5b;
+  --off: #9aa1a8;
+  --bad: #b23a25;
+  --inv-bg: #15181b;
   --inv-fg: #ffffff;
-  --canvas: #f9f8f4;
-  --dotgrid: #e4e0d6;
+  --canvas: #f8f9fa;
+  --dotgrid: #dde1e4;
+  --scene-floor: #e7eaed;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1113;
-    --side: #0b0e10;
-    --card: #14181b;
-    --card2: #1a1f23;
-    --line: #232a2f;
-    --line2: #2f373d;
-    --row: #1c2226;
-    --text: #e9ecea;
-    --text2: #c9cdd0;
-    --muted: #9aa3a8;
-    --faint: #8a949a;
-    --accent: #e0a84e;
-    --accent-text: #e0a84e;
-    --accent-ink: #1a1204;
-    --accent-soft: #1a1712;
-    --accent-line: #4a3d22;
-    --ok: #6fb7ff;
-    --off: #5b656c;
-    --bad: #f0765c;
-    --inv-bg: #e9ecea;
-    --inv-fg: #0e1113;
-    --canvas: #101416;
-    --dotgrid: #1e2428;
+    --bg: #111315;
+    --side: #0d0f11;
+    --card: #171a1d;
+    --card2: #1f2327;
+    --line: #262a2f;
+    --line2: #3a4046;
+    --row: #1c2024;
+    --text: #eceff1;
+    --text2: #a9b0b6;
+    --muted: #8b9299;
+    --faint: #8b9299;
+    --accent: #e3a548;
+    --accent-text: #e7b062;
+    --accent-ink: #1c1304;
+    --accent-soft: #221b10;
+    --accent-line: #4d3c1f;
+    --ok: #5cc98f;
+    --link: #5cc98f;
+    --off: #5b636a;
+    --bad: #ee6b55;
+    --inv-bg: #eceff1;
+    --inv-fg: #111315;
+    --canvas: #131619;
+    --dotgrid: #23282d;
+    --scene-floor: #15181b;
+    --shadow: none;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #0e1113;
-  --side: #0b0e10;
-  --card: #14181b;
-  --card2: #1a1f23;
-  --line: #232a2f;
-  --line2: #2f373d;
-  --row: #1c2226;
-  --text: #e9ecea;
-  --text2: #c9cdd0;
-  --muted: #9aa3a8;
-  --faint: #8a949a;
-  --accent: #e0a84e;
-  --accent-text: #e0a84e;
-  --accent-ink: #1a1204;
-  --accent-soft: #1a1712;
-  --accent-line: #4a3d22;
-  --ok: #6fb7ff;
-  --off: #5b656c;
-  --bad: #f0765c;
-  --inv-bg: #e9ecea;
-  --inv-fg: #0e1113;
-  --canvas: #101416;
-  --dotgrid: #1e2428;
+  --bg: #111315;
+  --side: #0d0f11;
+  --card: #171a1d;
+  --card2: #1f2327;
+  --line: #262a2f;
+  --line2: #3a4046;
+  --row: #1c2024;
+  --text: #eceff1;
+  --text2: #a9b0b6;
+  --muted: #8b9299;
+  --faint: #8b9299;
+  --accent: #e3a548;
+  --accent-text: #e7b062;
+  --accent-ink: #1c1304;
+  --accent-soft: #221b10;
+  --accent-line: #4d3c1f;
+  --ok: #5cc98f;
+  --link: #5cc98f;
+  --off: #5b636a;
+  --bad: #ee6b55;
+  --inv-bg: #eceff1;
+  --inv-fg: #111315;
+  --canvas: #131619;
+  --dotgrid: #23282d;
+  --scene-floor: #15181b;
+  --shadow: none;
   color-scheme: dark;
 }
 
@@ -105,6 +117,7 @@
   --color-accent-soft: var(--accent-soft);
   --color-accent-line: var(--accent-line);
   --color-ok: var(--ok);
+  --color-link: var(--link);
   --color-off: var(--off);
   --color-bad: var(--bad);
   --color-inv-bg: var(--inv-bg);
@@ -127,6 +140,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* IP and MAC values never break in the middle. */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
 @layer base {
   a {
     color: inherit;
@@ -136,6 +154,71 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The signature: a square port LED, like the link light next to a switch port. Pending blinks, only with motion on. */
+.led {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--off);
+}
+.led[data-state="on"] {
+  background: var(--link);
+}
+.led[data-state="wait"] {
+  background: var(--accent);
+}
+.led[data-state="bad"] {
+  background: var(--bad);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .led[data-state="wait"] {
+    animation: janus-blink 1.6s steps(2, jump-none) infinite;
+  }
+  .skeleton {
+    animation: janus-pulse 1.4s ease-in-out infinite;
+  }
+}
+@keyframes janus-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes janus-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.skeleton {
+  border-radius: 4px;
+  background: var(--row);
+}
+
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: -64px;
+  z-index: 60;
+  border-radius: 8px;
+  background: var(--card);
+  padding: 10px 14px;
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line2);
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation: none !important;
+  }
 }
 
 .janus-tree-edge:hover .react-flow__edge-path {

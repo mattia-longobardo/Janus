@@ -22,7 +22,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             <path d="M19 4a12 12 0 0 1 0 24" />
             <path d="M16 9v14" />
           </svg>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Janus</h1>
+          <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">Janus</h1>
         </div>
         <p className="text-sm text-muted">Home network control. Sign in to continue.</p>
         <LoginForm providers={providers} error={error} callbackUrl={callbackUrl} />

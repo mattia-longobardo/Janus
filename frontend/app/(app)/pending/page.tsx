@@ -51,14 +51,14 @@ export default function PendingPage() {
   return (
     <div className="flex flex-col gap-6">
       <Link href="/" className="self-start text-sm no-underline">
-        <span className="text-ok hover:text-text">← Back to overview</span>
+        <span className="inline-flex min-h-6 items-center text-text2 underline underline-offset-4 hover:text-text">Back to overview</span>
       </Link>
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {devicesRes.error && <Notice tone="error">{devicesRes.error}</Notice>}
       {!devicesRes.loading && pending.length === 0 && (
         <>
           <header className="flex flex-col gap-1.5">
-            <h1 className="font-display text-[30px] font-bold tracking-[-0.02em] lg:text-[36px]">Pending devices</h1>
+            <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">Pending devices</h1>
             <p className="font-mono text-[13px] text-faint">nothing waiting</p>
           </header>
           <Card className="p-8 text-center text-muted">Nothing is waiting. New devices appear here as soon as they connect.</Card>
@@ -100,7 +100,7 @@ function PendingDevice({
     <section id={device.id} className={first ? "flex flex-col gap-6" : "flex flex-col gap-6 border-t border-line pt-8"}>
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="break-words font-display text-[30px] font-bold tracking-[-0.02em] lg:text-[36px]">{device.name}</h1>
+          <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">{device.name}</h1>
           <p className="font-mono text-[13px] text-faint">
             new device · {inQuarantine ? "in quarantine" : "detected"} · first seen {relativeTime(device.first_seen)}
           </p>

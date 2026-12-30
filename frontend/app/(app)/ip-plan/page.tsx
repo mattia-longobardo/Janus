@@ -128,9 +128,9 @@ export default function IpPlanPage() {
         </Card>
         <Card className="flex w-full min-w-0 flex-col p-[22px] xl:flex-1">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="font-display text-[19px] font-bold">Ranges</h2>
-            <Link href="/groups" className="text-[13px] text-ok underline hover:text-text">
-              Edit groups →
+            <h2 className="text-base font-medium">Ranges</h2>
+            <Link href="/groups" className="inline-flex min-h-6 items-center text-[13px] text-text2 underline underline-offset-4 hover:text-text">
+              Edit groups
             </Link>
           </div>
           {groups.map((g) => {

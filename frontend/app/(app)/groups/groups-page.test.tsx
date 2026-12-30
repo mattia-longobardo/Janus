@@ -192,7 +192,8 @@ describe("GroupsPage guests editor", () => {
     show({ ...guests, guests: { enabled: true, pool: true, color: "#E58FB8", icon: "phone" } });
     const row = screen.getByRole("button", { name: /^Guests/ });
     expect(row.textContent).toContain(".200–.229");
-    expect((row.querySelector("[aria-hidden]") as HTMLElement).style.color).toBe("rgb(229, 143, 184)");
+    // The group colour is the swatch on the neutral icon tile.
+    expect((row.querySelector("[aria-hidden] > span") as HTMLElement).style.background).toBe("rgb(229, 143, 184)");
   });
 
   it("keeps the refused rule and look edits when only the pool was saved", async () => {

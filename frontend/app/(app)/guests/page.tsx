@@ -74,7 +74,7 @@ export default function GuestsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm [&_td]:whitespace-nowrap">
               <thead>
-                <tr className="border-b border-line text-left text-xs uppercase tracking-[.06em] text-faint">
+                <tr className="border-b border-line text-left text-xs text-faint">
                   {["Name", "MAC", "Last IP", "Online", "Guest since", "Expires"].map((label) => (
                     <th key={label} scope="col" className="px-4 py-3 font-medium">
                       {label}
@@ -184,7 +184,7 @@ function AddGuest({
   return (
     <Card className="mb-5 p-6">
       <form onSubmit={save} className="flex flex-col gap-4">
-        <h2 className="font-display text-[19px] font-bold">Add guest</h2>
+        <h2 className="text-base font-medium">Add guest</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="MAC address">
             <input className={`${inputClass} font-mono`} spellCheck={false} value={mac} onChange={(e) => setMac(e.target.value)} required />

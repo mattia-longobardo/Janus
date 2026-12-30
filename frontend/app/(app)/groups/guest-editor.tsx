@@ -167,7 +167,7 @@ export function GuestEditor({
       {res.error && <Notice tone="error">Guest settings could not be loaded: {res.error}</Notice>}
       <form onSubmit={save} noValidate className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-[22px] font-bold">Guests</h2>
+          <h2 className="text-base font-medium">Guests</h2>
           <span className="font-mono text-xs text-faint">
             {guests.length} guest{guests.length === 1 ? "" : "s"}
             {usage && ` · ${usage.used}/${usage.total} IPs used`}
@@ -215,7 +215,7 @@ export function GuestEditor({
           <span className="text-xs text-faint">A guest&apos;s own expiry replaces both rules.</span>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <Link href="/guests" className="text-[13px] text-ok underline hover:text-text">
+          <Link href="/guests" className="inline-flex min-h-6 items-center text-[13px] text-text2 underline underline-offset-4 hover:text-text">
             Open guests list
           </Link>
           <Button type="submit" variant="primary" disabled={busy || !(poolDirty || settingsDirty)}>

@@ -27,7 +27,7 @@ export function priorityLabel(priority: number): string {
   const name = priority === 0 ? "silent" : priority <= 3 ? "low" : priority <= 7 ? "normal" : priority <= 9 ? "high" : "max";
   return `${priority} · ${name}`;
 }
-const HEAD = "text-center text-xs font-medium uppercase tracking-[.06em] text-faint";
+const HEAD = "text-center text-xs font-medium text-faint";
 
 export function RulesTable({ rules, channels, onChange }: { rules: Rule[]; channels: ("email" | "gotify")[]; onChange: (rule: Rule) => void }) {
   // Priority is a Gotify-only setting.
@@ -36,7 +36,7 @@ export function RulesTable({ rules, channels, onChange }: { rules: Rule[]; chann
   return (
     <div>
       <div className={`${GRID} border-b border-line pb-2.5`}>
-        <h2 className="font-display text-[19px] font-bold">Events</h2>
+        <h2 className="text-base font-medium">Events</h2>
         {channels.map((channel) => (
           <span key={channel} className={HEAD}>
             {CHANNEL_LABEL[channel]}

@@ -3,7 +3,7 @@ import { Check, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react"
 import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 
 export const inputClass =
-  "h-11 w-full rounded-lg border border-line2 bg-bg px-3 text-[15px] text-text outline-none focus:border-accent";
+  "h-11 w-full min-w-0 rounded-lg border border-line2 bg-card px-3 text-[15px] text-text outline-none focus:border-accent";
 
 // An input with its unit drawn inside, on the right (e.g. "h", "s").
 export function SuffixInput({ suffix, className, ...props }: InputHTMLAttributes<HTMLInputElement> & { suffix?: string }) {
@@ -20,14 +20,14 @@ export function SuffixInput({ suffix, className, ...props }: InputHTMLAttributes
 }
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={clsx("rounded-[14px] border border-line bg-card", className)} {...props} />;
+  return <div className={clsx("rounded-[14px] border border-line bg-card shadow-[var(--shadow)]", className)} {...props} />;
 }
 
 const VARIANTS = {
-  primary: "border-accent bg-accent text-accent-ink font-semibold",
-  secondary: "border-line2 bg-card text-text",
-  danger: "border-line2 bg-card text-bad",
-  ghost: "border-transparent bg-transparent text-muted hover:text-text",
+  primary: "border-transparent bg-accent text-accent-ink hover:bg-[color-mix(in_srgb,var(--accent)_88%,#000)]",
+  secondary: "border-line2 bg-card text-text hover:bg-card2",
+  danger: "border-line2 bg-card text-bad hover:bg-card2",
+  ghost: "border-transparent bg-transparent text-muted hover:bg-card2 hover:text-text",
 } as const;
 
 export function Button({
@@ -40,7 +40,8 @@ export function Button({
     <button
       type={type}
       className={clsx(
-        "inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50",
+        // Disabled buttons keep readable text (no opacity): a dashed outline says "not yet".
+        "inline-flex h-11 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors active:scale-[0.98] disabled:cursor-not-allowed disabled:border-dashed disabled:border-line2 disabled:bg-card2 disabled:text-muted disabled:active:scale-100",
         VARIANTS[variant],
         className,
       )}
@@ -49,26 +50,60 @@ export function Button({
   );
 }
 
+export type LedState = "on" | "off" | "wait" | "bad";
+
+/** The square port LED: the status signature of Janus. Pending ("wait") blinks unless reduced motion is on. */
+export function Led({ state, label, className }: { state: LedState; label?: string; className?: string }) {
+  return (
+    <span
+      className={clsx("led", className)}
+      data-state={state}
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    />
+  );
+}
+
 export function StatusDot({ online }: { online: boolean }) {
-  return <span aria-hidden className={clsx("inline-block size-2 shrink-0 rounded-full", online ? "bg-ok" : "bg-off")} />;
+  return <Led state={online ? "on" : "off"} />;
 }
 
 export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "accent" | "bad" | "ok"; children: ReactNode }) {
   const tones = {
     neutral: "border-line2 text-muted",
-    accent: "border-accent-line text-accent-text",
+    accent: "border-accent-line bg-accent-soft text-accent-text",
     bad: "border-bad text-bad",
     ok: "border-ok text-ok",
   };
-  return <span className={clsx("inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium", tones[tone])}>{children}</span>;
+  return (
+    <span className={clsx("inline-flex items-center whitespace-nowrap rounded-md border px-1.5 py-px text-xs font-medium", tones[tone])}>{children}</span>
+  );
 }
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+/** Facts under a page title: label + value pairs, sans by default; pass mono for IPs. */
+export type Fact = { label: string; value: ReactNode; mono?: boolean };
+
+export function Facts({ facts }: { facts: Fact[] }) {
+  return (
+    <dl className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] text-text2">
+      {facts.map((fact) => (
+        <div key={fact.label} className="flex min-w-0 gap-1.5">
+          <dt className="text-muted">{fact.label}</dt>
+          <dd className={clsx("m-0 min-w-0", fact.mono && "whitespace-nowrap font-mono")}>{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function PageHeader({ title, subtitle, facts, actions }: { title: string; subtitle?: ReactNode; facts?: Fact[]; actions?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <h1 className="font-display text-3xl font-bold tracking-tight lg:text-4xl">{title}</h1>
-        {subtitle && <p className="font-mono text-[13px] text-faint">{subtitle}</p>}
+      <div className="flex min-w-0 flex-col gap-2">
+        <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">{title}</h1>
+        {subtitle && <p className="text-[13px] text-text2">{subtitle}</p>}
+        {facts && <Facts facts={facts} />}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
     </header>
@@ -76,7 +111,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="font-display text-xl font-bold">{children}</h2>;
+  return <h2 className="text-base font-medium">{children}</h2>;
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -100,27 +135,60 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "error" | 
   );
 }
 
-export function IconTile({ Icon, color, size = 36, muted = false }: { Icon: LucideIcon; color: string; size?: number; muted?: boolean }) {
+/** A device or group icon on a neutral tile; the group colour is a small swatch, never a tinted tile. */
+export function IconTile({ Icon, color, size = 36, muted = false }: { Icon: LucideIcon; color?: string; size?: number; muted?: boolean }) {
   return (
     <span
       aria-hidden
-      className={clsx("flex shrink-0 items-center justify-center rounded-lg", muted && "opacity-60")}
-      style={{ width: size, height: size, background: `${color}26`, color }}
+      className={clsx("relative flex shrink-0 items-center justify-center rounded-lg border border-line bg-card2 text-text2", muted && "text-muted")}
+      style={{ width: size, height: size }}
     >
-      <Icon style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.8} />
+      <Icon style={{ width: size * 0.5, height: size * 0.5 }} strokeWidth={1.5} />
+      {color && <span className="absolute -right-px -top-px size-2 rounded-[2px]" style={{ background: color }} />}
     </span>
   );
 }
 
+/** Placeholder bars that reserve the space of a table while it loads (no layout shift). */
+export function SkeletonRows({ rows = 6, height = 44, label = "Loading" }: { rows?: number; height?: number; label?: string }) {
+  return (
+    <div role="status" aria-label={label} className="flex flex-col">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center gap-4 border-b border-line px-4" style={{ height }}>
+          <span className="skeleton h-2 w-2" />
+          <span className="skeleton h-3 w-32" />
+          <span className="skeleton hidden h-3 w-20 sm:block" />
+          <span className="skeleton ml-auto h-3 w-24" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A guided empty state: what is missing and the one next step. */
+export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-start gap-3 px-6 py-10 sm:items-center sm:text-center">
+      <p className="text-base font-medium text-text">{title}</p>
+      {children && <div className="max-w-prose text-sm text-text2">{children}</div>}
+      {action}
+    </div>
+  );
+}
+
+/** Classes shared by every data table: sentence-case headers, quiet rules, 44 px rows. */
+export const TH = "px-4 py-3 text-left text-[13px] font-medium text-muted";
+export const TD = "px-4 py-2.5";
+
 export function Checkbox({ className, label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode }) {
   const box = (
-    <span className="relative inline-flex size-[22px] shrink-0">
+    <span className="relative inline-flex size-6 shrink-0">
       <input
         type="checkbox"
         className="peer absolute inset-0 m-0 cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-line2 bg-bg checked:border-accent checked:bg-accent"
         {...props}
       />
-      <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute inset-[3px] size-4 text-accent-ink opacity-0 peer-checked:opacity-100" />
+      <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute inset-1 size-4 text-accent-ink opacity-0 peer-checked:opacity-100" />
     </span>
   );
   if (!label) return <span className={className}>{box}</span>;
@@ -144,7 +212,7 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-[10px] border border-line bg-row p-1">
+    <div role="group" aria-label={label} className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-[10px] border border-line bg-card2 p-0.5">
       {options.map((option) => (
         <button
           key={option.value}
@@ -152,8 +220,8 @@ export function Segmented<T extends string>({
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={clsx(
-            "h-9 rounded-md px-4 text-sm font-medium",
-            value === option.value ? "bg-card text-text shadow-sm" : "text-muted hover:text-text",
+            "h-9 shrink-0 rounded-lg px-3.5 text-sm font-medium",
+            value === option.value ? "bg-card text-text shadow-[0_0_0_1px_var(--line2)]" : "text-text2 hover:text-text",
           )}
         >
           {option.label}
@@ -169,13 +237,13 @@ export function Chip({ active, count, children, ...props }: ButtonHTMLAttributes
       type="button"
       aria-pressed={active}
       className={clsx(
-        "inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px]",
-        active ? "border-inv-bg bg-inv-bg text-inv-fg" : "border-line2 bg-transparent text-text2 hover:text-text",
+        "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-sm",
+        active ? "border-line bg-card2 text-text" : "border-transparent bg-transparent text-text2 hover:text-text",
       )}
       {...props}
     >
       {children}
-      {count !== undefined && <span className="font-mono opacity-70">{count}</span>}
+      {count !== undefined && <span className="font-mono text-xs text-muted">{count}</span>}
     </button>
   );
 }
@@ -204,7 +272,7 @@ export function Pagination({
         Rows per page
         <select
           aria-label="Rows per page"
-          className="h-9 rounded-md border border-line2 bg-bg px-2 font-mono text-[13px] text-text"
+          className="h-9 rounded-md border border-line2 bg-card px-2 font-mono text-[13px] text-text"
           value={pageSize}
           onChange={(e) => onPageSize(Number(e.target.value))}
         >
@@ -225,7 +293,7 @@ export function Pagination({
             aria-label="Previous page"
             disabled={page === 0}
             onClick={() => onPage(page - 1)}
-            className="flex size-9 items-center justify-center rounded-md border border-line2 text-text disabled:opacity-40"
+            className="flex size-9 items-center justify-center rounded-md border border-line2 text-text disabled:border-dashed disabled:text-muted"
           >
             <ChevronLeft className="size-4" />
           </button>
@@ -234,7 +302,7 @@ export function Pagination({
             aria-label="Next page"
             disabled={page >= pages - 1}
             onClick={() => onPage(page + 1)}
-            className="flex size-9 items-center justify-center rounded-md border border-line2 text-text disabled:opacity-40"
+            className="flex size-9 items-center justify-center rounded-md border border-line2 text-text disabled:border-dashed disabled:text-muted"
           >
             <ChevronRight className="size-4" />
           </button>

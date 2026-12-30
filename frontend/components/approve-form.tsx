@@ -121,7 +121,7 @@ export function ApproveForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-5 rounded-[14px] border border-line bg-card p-6">
-      <h2 className="font-display text-[19px] font-bold">Approve and register</h2>
+      <h2 className="text-base font-medium">Approve and register</h2>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="flex flex-col gap-2">
           <span className="text-[13px] font-medium text-text2">Name</span>

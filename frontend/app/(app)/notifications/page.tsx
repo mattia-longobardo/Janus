@@ -97,7 +97,7 @@ export default function NotificationsPage() {
           <Card className="flex flex-col gap-[18px] px-6 py-[22px]">
             <div className="flex items-center justify-between gap-3">
               <span className="flex flex-col gap-1">
-                <span className="font-display text-[19px] font-bold">Email</span>
+                <span className="text-base font-medium">Email</span>
                 <span className="text-[13px] text-muted">via Stalwart{app.channels.email_sender ? ` · ${app.channels.email_sender}` : ""}</span>
               </span>
               <Checkbox aria-label="Enable Email" checked={draft.email_enabled} onChange={(e) => toggle("email_enabled", e.target.checked)} />
@@ -121,7 +121,7 @@ export default function NotificationsPage() {
           <Card className="flex flex-col gap-[18px] px-6 py-[22px]">
             <div className="flex items-center justify-between gap-3">
               <span className="flex flex-col gap-1">
-                <span className="font-display text-[19px] font-bold">Gotify</span>
+                <span className="text-base font-medium">Gotify</span>
                 <span className="text-[13px] text-muted">push to your phone</span>
               </span>
               <Checkbox aria-label="Enable Gotify" checked={draft.gotify_enabled} onChange={(e) => toggle("gotify_enabled", e.target.checked)} />

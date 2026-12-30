@@ -100,7 +100,7 @@ export default function OverviewPage() {
     <div className="flex flex-col gap-6">
       <header className="hidden flex-wrap items-end justify-between gap-6 lg:flex">
         <div className="flex min-w-0 flex-col gap-1.5">
-          <h1 className="font-display text-4xl font-bold tracking-[-0.02em]">Home network</h1>
+          <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">Home network</h1>
           <p className="font-mono text-[13px] text-faint">
             {settings.network.subnet} · gateway {settings.network.gateway}
             {summary ? ` · ${summary}` : ""}
@@ -137,15 +137,15 @@ export default function OverviewPage() {
 
       <section aria-label="Summary" className="grid grid-cols-3 gap-2.5 lg:hidden">
         <Card className="p-3">
-          <div className="font-display text-[26px] font-bold text-ok">{online}</div>
+          <div className="font-mono text-2xl font-medium text-ok">{online}</div>
           <div className="text-xs text-muted">online</div>
         </Card>
         <Card className={clsx("p-3", pending.length > 0 && "border-accent-line")}>
-          <div className="font-display text-[26px] font-bold text-accent-text">{pending.length}</div>
+          <div className="font-mono text-2xl font-medium text-accent-text">{pending.length}</div>
           <div className="text-xs text-muted">pending</div>
         </Card>
         <Card className="p-3">
-          <div className="font-display text-[26px] font-bold text-bad">{blocked.length}</div>
+          <div className="font-mono text-2xl font-medium text-bad">{blocked.length}</div>
           <div className="text-xs text-muted">blocked</div>
         </Card>
       </section>
@@ -164,7 +164,7 @@ export default function OverviewPage() {
           <div className="flex items-center justify-between gap-4 bg-accent-soft px-5 py-4">
             <div className="flex items-center gap-3">
               <Clock3 className="size-5 text-accent-text" aria-hidden />
-              <h2 className="font-display text-xl font-bold">New devices waiting for approval</h2>
+              <h2 className="text-base font-medium">New devices waiting for approval</h2>
             </div>
             {canQuarantine && (
               <span className="text-[13px] text-accent-text">
@@ -208,7 +208,7 @@ export default function OverviewPage() {
 
       <section className="overflow-hidden rounded-[14px] border border-line bg-card">
         <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-          <h2 className="shrink-0 whitespace-nowrap font-display text-xl font-bold">Approved devices</h2>
+          <h2 className="shrink-0 whitespace-nowrap text-base font-medium">Approved devices</h2>
           <label className="flex h-11 items-center gap-2 rounded-lg border border-line2 bg-bg px-3.5 text-faint lg:hidden">
             <input
               type="search"
