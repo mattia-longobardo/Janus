@@ -125,6 +125,17 @@ export async function getAuth(): Promise<Auth> {
   return cached.auth;
 }
 
+/**
+ * The providers the login and setup pages offer: enabled, with a secret, and whose discovery answered the last
+ * probe. An unreachable IdP has no button (it comes back within 15 s of answering again); password sign-in never
+ * depends on this (bug #10, F27).
+ */
+export async function offeredProviders(): Promise<{ id: string; name: string }[]> {
+  const cfg = await fetchAuthConfig();
+  const failed = await failedProviders(cfg);
+  return cfg.providers.filter((p) => !failed.has(p.id)).map(({ id, name }) => ({ id, name }));
+}
+
 export async function getSession(headers: Headers): Promise<Session | null> {
   const auth = await getAuth();
   return auth.api.getSession({ headers });

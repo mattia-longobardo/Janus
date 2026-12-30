@@ -1024,8 +1024,10 @@ roles are managed in the app.
   yourself, not the last admin) and OIDC providers/allowlist (one Save, callback URL shown); local users change
   their own password (other sessions revoked).
 - Login page: username/password always, one button per configured provider (enabled, with a secret), safe
-  `callbackUrl` (same-origin relative paths only), readable errors (`AccessDenied`). The button of a provider left
-  out after a failed discovery probe still shows and answers "<name> is not reachable right now".
+  `callbackUrl` (same-origin relative paths only), readable errors (`AccessDenied`). A provider left out after a
+  failed discovery probe has no button on the login and setup pages (`server.ts::offeredProviders`) until it
+  answers again; a button whose IdP stops answering after the page loaded reports "<name> is not reachable right
+  now".
 
 **Configure.** `AUTH_SECRET`, `AUTH_URL` (from `JANUS_HOST`), `AUTH_DATABASE_URL`, `AUTH_AUTHENTIK_*`,
 `JANUS_OIDC_*`, `JANUS_ALLOWED_EMAILS`, `JANUS_ADMIN_*`; Settings → Sign-in & users.
@@ -1039,9 +1041,6 @@ roles are managed in the app.
 discovery, has-users, session-guard, callback-url), `app/login/login-form.test.tsx`, `app/setup/*.test.ts*`,
 `app/(app)/settings/sections/sign-in.test.tsx`.
 
-**Open question.** [configuration.md](configuration.md#sign-in--users) says an unreachable provider "is left out
-of the login page"; in the code it is left out of better-auth, while the login and setup pages still list its button
-(which then reports it unreachable, see `app/setup/page.test.tsx`).
 
 **Invariants.**
 

@@ -44,12 +44,11 @@ test.describe("signed out", () => {
     expect(codes).toContain(429);
   });
 
-  test("an unreachable OIDC provider still shows its button and explains the failure (F27 open question)", async ({ page }, info) => {
+  test("an unreachable OIDC provider has no button; password sign-in stays (F27, bug #10)", async ({ page }, info) => {
     await page.goto("/login");
-    const button = page.getByRole("button", { name: /Authentik/ });
-    await expect(button).toBeVisible();
-    await button.click();
-    await expect(page.locator("p[role=alert]")).toContainText(/not reachable/i);
+    await expect(page.getByLabel("Username")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Authentik/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
     await shot(page, info, "login_oidc_unreachable");
   });
 
