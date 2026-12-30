@@ -331,8 +331,9 @@ not own, never write a configuration that breaks the provider, and write nothing
   web switch (Settings → Access control → Enforcement) is shown to admins only and, before `apply`, shows the
   counts of `GET /api/sync/plan` and asks for confirmation. Changing the DHCP provider always returns to `dry-run`
   (F8).
-- `GET /api/sync/plan` (404 without provider, 502 when unreachable) and `POST /api/sync/apply` (writes the diff
-  **whatever the mode**: an explicit manual action; no page calls it) and `janus sync [--apply]` expose the engine.
+- `GET /api/sync/plan` (404 without provider, 502 when unreachable) and `POST /api/sync/apply` (writes the diff;
+  `409` unless the sync mode is `apply`, also used by "Sync now", F2) and `janus sync [--apply [--force]]` (`--apply` exits 2 in `dry-run`
+  unless `--force`, the explicit operator override) expose the engine.
 
 **Configure.** `JANUS_SYNC_MODE` (initial), `JANUS_RECONCILE_INTERVAL_S`, `JANUS_RESERVATION_LEASE`.
 
@@ -351,7 +352,8 @@ not own, never write a configuration that breaks the provider, and write nothing
 - Unmanaged entries are never removed; a provider entry Janus cannot interpret has `reservation=None`.
 - Never write two reservations with the same IP or MAC (dnsmasq stops answering DNS on such a config).
 - Remove before add, so a freed IP can be reused in the same run.
-- Nothing is written in `dry-run` by the worker or by approve/block/guest actions.
+- Nothing is written in `dry-run` by the worker, by approve/block/guest actions or by `POST /api/sync/apply`
+  (`409`); only `janus sync --apply --force` overrides it.
 - A new DHCP box is never written to before an admin switches to `apply` again.
 
 Like every write, `POST /api/sync/mode` and `POST /api/sync/apply` need the admin role (F28).
@@ -1072,7 +1074,7 @@ middleware) redirects unsigned pages to `/login?callbackUrl=` and answers `401` 
 
 **Purpose.** Operator commands inside the `janus` container: `docker exec -it janus python -m app.cli <command>`.
 
-**Behaviour** (`cli.py`): core commands `import-csv`, `sync [--apply]`, `sync-mode apply|dry-run`; provider
+**Behaviour** (`cli.py`): core commands `import-csv`, `sync [--apply [--force]]`, `sync-mode apply|dry-run`; provider
 commands registered by each spec's `cli` hook (Pi-hole: `preflight`, `backup`, `cutover`, `rollback`). Exit codes:
 0 ok, 1 provider error / preflight not ready, 2 configuration refusal. Details in
 [operations.md](operations.md#cli).

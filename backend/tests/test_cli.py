@@ -7,6 +7,7 @@ from app import cli
 from app.config import settings
 from app.models import Access, Device, Group
 from app.providers.base import Policy
+from app.syncmode import set_sync_mode
 from tests.fakes_provider import FakeStore
 
 
@@ -39,7 +40,21 @@ def test_sync_talks_to_the_dhcp_role(db, monkeypatch, capsys):
     assert cli.main(["sync"]) == 0
     assert json.loads(capsys.readouterr().out)["to_add"] == ["00:00:5E:00:53:10,192.168.1.10,laptop-a,full"]
     assert store.writes == []
+    set_sync_mode(db, "apply", actor="test")
     assert cli.main(["sync", "--apply"]) == 0
+    assert store.writes == [("add", "00:00:5E:00:53:10,192.168.1.10,laptop-a,full")]
+
+
+def test_sync_apply_is_refused_in_dry_run_unless_forced(db, monkeypatch, capsys):
+    """SEC-05: nothing is written in dry-run by accident; --force is the explicit operator override."""
+    _seed(db)
+    store = FakeStore()
+    monkeypatch.setattr(cli, "reservation_provider", lambda _db: ("demo", frozenset({Policy.FULL}), lambda: store))
+    set_sync_mode(db, "dry-run", actor="test")
+    assert cli.main(["sync", "--apply"]) == 2
+    assert "dry-run" in capsys.readouterr().err
+    assert store.writes == []
+    assert cli.main(["sync", "--apply", "--force"]) == 0
     assert store.writes == [("add", "00:00:5E:00:53:10,192.168.1.10,laptop-a,full")]
 
 

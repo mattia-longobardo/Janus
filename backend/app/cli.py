@@ -11,7 +11,7 @@ from app.netconfig import load_netconfig
 from app.providers import registry
 from app.providers.base import ProviderError
 from app.providers.runtime import record_dhcp_identity, reservation_provider
-from app.syncmode import MODES, set_sync_mode
+from app.syncmode import MODES, load_sync_mode, set_sync_mode
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -21,7 +21,8 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("path", type=Path)
     imp.add_argument("--dry-run", action="store_true", help="show the report without saving")
     syn = sub.add_parser("sync", help="compare (or apply) the reservations of the DHCP provider")
-    syn.add_argument("--apply", action="store_true")
+    syn.add_argument("--apply", action="store_true", help="write the diff; refused in dry-run unless --force")
+    syn.add_argument("--force", action="store_true", help="with --apply: write even while the sync mode is dry-run")
     mode = sub.add_parser("sync-mode", help="switch enforcement: apply writes to the DHCP provider, dry-run only plans")
     mode.add_argument("mode", choices=MODES)
     for spec in registry.all_specs():
@@ -53,6 +54,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if dhcp is None:
             print("error: no DHCP provider with reservations is configured", file=sys.stderr)
+            return 2
+        if args.apply and not args.force and load_sync_mode(db) != "apply":
+            print("error: the sync mode is dry-run: run `janus sync-mode apply` first, or pass --force", file=sys.stderr)
             return 2
         kind, policies, factory = dhcp
         try:

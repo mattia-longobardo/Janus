@@ -33,7 +33,7 @@ Inside the `janus` container:
 | Command | Purpose |
 |---|---|
 | `import-csv <file> [--dry-run]` | Import devices from a CSV export and infer group ranges |
-| `sync [--apply]` | Show (or apply) the reservation diff of the DHCP provider now (generic) |
+| `sync [--apply [--force]]` | Show (or apply) the reservation diff of the DHCP provider now (generic). `--apply` is refused (exit 2) while the sync mode is `dry-run`; `--force` writes anyway, a deliberate operator override |
 | `sync-mode apply\|dry-run` | Switch enforcement for any DHCP provider (refused without one taking reservations); records a `sync.mode` event |
 | `preflight` | Check that the DHCP cutover can start; non-zero exit while something blocks |
 | `backup` | Save a Pi-hole Teleporter export and a Janus data dump to `janus/backups/<timestamp>/` |
