@@ -213,7 +213,7 @@ export default function DnsAnalysisPage() {
                   Blocked only
                 </label>
               </div>
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-y border-line text-left text-xs uppercase tracking-[.06em] text-faint">

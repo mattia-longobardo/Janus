@@ -71,7 +71,7 @@ export default function GuestsPage() {
         {!guestsRes.loading && guests.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">No guests. Add one by MAC, or approve a pending device as a guest.</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[860px] text-sm [&_td]:whitespace-nowrap">
               <thead>
                 <tr className="border-b border-line text-left text-xs uppercase tracking-[.06em] text-faint">

@@ -33,13 +33,20 @@ export async function overflow(page: Page) {
   });
 }
 
-/** Touch targets smaller than 24x24 CSS px (WCAG 2.2 2.5.8 minimum) among visible interactive elements. */
+/**
+ * Touch targets smaller than 24x24 CSS px (WCAG 2.2 2.5.8 minimum) among visible interactive elements.
+ * A control inside a <label> is measured by its label, the area that activates it. Visually hidden elements
+ * (`sr-only`, such as the skip link before it gets focus) are not targets.
+ */
 export async function smallTargets(page: Page) {
   return page.evaluate(() => {
     const out: string[] = [];
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>("a,button,input,select,[role=button]"))) {
-      const r = el.getBoundingClientRect();
-      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === "hidden") continue;
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("a,button,input,select,textarea,[role=button]"))) {
+      const style = getComputedStyle(el);
+      if (style.visibility === "hidden" || style.clipPath.startsWith("inset(50%") || style.clip === "rect(0px, 0px, 0px, 0px)") continue;
+      const label = el.matches("input,select,textarea") ? el.closest("label") : null;
+      const r = (label ?? el).getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
       if (r.width < 24 || r.height < 24) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     return out;

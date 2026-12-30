@@ -33,7 +33,7 @@ export default function NotificationsPage() {
     return (
       <Notice tone="error">
         No notification channel is configured. Add Gotify or e-mail in Settings → Integrations.{" "}
-        <Link href="/settings#integrations" className="underline">
+        <Link href="/settings#integrations" className="inline-flex min-h-6 items-center underline">
           Open Settings
         </Link>
       </Notice>

@@ -1173,7 +1173,10 @@ rolled-back transaction. `test_repo_hygiene.py` fails when a tracked file contai
 ranges `00:00:5E:00:53:xx` / `02:00:5E:00:53:xx`. `test_migrations.py` checks that migrations match the models.
 
 **Tests.** `test_no_network.py`, `test_repo_hygiene.py`, `test_migrations.py`. End-to-end: `frontend/e2e/` (Playwright, see AGENTS.md) drives every page and the main flows on desktop,
-tablet and mobile viewports against a local instance without a network provider.
+tablet and mobile viewports against a local instance without a network provider. `pages.spec.ts` fails on any
+horizontal overflow and on any touch target under 24x24 px (a control inside a `<label>` is measured by its label);
+`a11y.spec.ts` runs axe (`@axe-core/playwright`, pinned) with the WCAG 2.1 A/AA tags on every page in both themes
+and checks the skip link.
 
 ---
 

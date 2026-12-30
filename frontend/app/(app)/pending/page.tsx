@@ -51,7 +51,7 @@ export default function PendingPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/" className="self-start text-sm no-underline">
+      <Link href="/" className="inline-flex min-h-6 items-center self-start text-sm no-underline">
         <span className="text-ok hover:text-text">← Back to overview</span>
       </Link>
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}

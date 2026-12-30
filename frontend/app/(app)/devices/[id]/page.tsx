@@ -110,7 +110,7 @@ export default function DevicePage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Link href={fromMap ? "/map" : "/devices"} className="self-start text-sm no-underline">
+      <Link href={fromMap ? "/map" : "/devices"} className="inline-flex min-h-6 items-center self-start text-sm no-underline">
         <span className="text-ok hover:text-text">{fromMap ? "← Network map" : "← All devices"}</span>
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-6">

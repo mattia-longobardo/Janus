@@ -110,7 +110,7 @@ function UsersPart({ selfId }: { selfId: string }) {
                   Reset password
                 </Button>
                 <Button
-                  aria-label={isAdmin ? `Make ${u.name} user` : `Make ${u.name} admin`}
+                  aria-label={`${isAdmin ? "Make user" : "Make admin"} (${u.name})`}
                   disabled={isAdmin && protectedAdmin}
                   onClick={() => {
                     if (!window.confirm(isAdmin ? `Make ${u.name} a plain user?` : `Make ${u.name} an admin?`)) return;
@@ -255,7 +255,7 @@ function ProvidersPart() {
             </div>
             {p.id && (
               <p className="text-[13px] text-muted">
-                Callback URL for your IdP: <code className="font-mono">{`${location.origin}/api/auth/callback/${p.id}`}</code>
+                Callback URL for your IdP: <code className="break-all font-mono">{`${location.origin}/api/auth/callback/${p.id}`}</code>
               </p>
             )}
           </div>
