@@ -621,6 +621,8 @@ not count toward inactivity.
   issue; logs `security.risk_muted`/`security.risk_unmuted`.
 - Device page: Risk / Open ports / Risky services stats, ports table with mute buttons, "What to do" advice
   (`components/device-security.ts`), "Scan now".
+- Groups page: when groups exist and none has "Scheduled port scans" on, a notice says that new open ports are found
+  only by "Scan now" (`components/scan-schedule-warning.tsx`; scheduled scans are off by default).
 
 **Configure.** Group "Scheduled port scans" and interval; Settings → Network scan window; `JANUS_SCAN_*`.
 
@@ -631,7 +633,8 @@ not count toward inactivity.
 
 **Tests.** `test_scanner.py`, `test_scanning.py`, `test_nmap.py`, `test_api_services.py`, `test_api_intel.py`
 (`services_open_by_default`, `scan_request`), `test_netconfig.py` (`scanner_uses_the_overridden_subnet`,
-`scan_request_refuses_hosts_outside_the_overridden_subnet`); frontend `components/device-security.test.ts`.
+`scan_request_refuses_hosts_outside_the_overridden_subnet`); frontend `components/device-security.test.ts`,
+`components/scan-schedule-warning.test.tsx`.
 
 **Invariants.** Never scan outside the subnet. Never run nmap with raw-socket options (the scanner has no
 `NET_RAW`). The first scan of a device is a baseline: no `security.new_port` for it.
