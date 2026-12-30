@@ -853,12 +853,13 @@ value equal to the default drops it; validators run on non-empty values; secrets
 destination (`StoreField(destination=True)`, `ProviderSpec.destination_fields`, OIDC `discovery_url`): changing it
 drops the saved secret unless a new one comes in the same save, and an env secret is never paired with a destination
 other than the env one ([configuration.md](configuration.md#secrets-follow-their-destination)). `secretbox.py`: Fernet
-with a key derived by HKDF-SHA256 (`info=janus-settings-v1`) from `JANUS_SECRET_KEY` or, when unset,
-`JANUS_INTERNAL_TOKEN`; sealed values carry the `fernet:` prefix; a value that cannot be decrypted (key rotated)
-reads as unset. Used by `notify.gotify`, `notify.email`, `guests.settings`; `providers.config` and `auth.config`
+with a key derived by HKDF-SHA256 (`info=janus-settings-v1`) from `JANUS_SECRET_KEY`; values sealed before it with
+the `JANUS_INTERNAL_TOKEN` key still open (MultiFernet, legacy key second) until `reseal_all` / `janus reseal`
+re-encrypts them (run at every `janus` start); sealed values carry the `fernet:` prefix; a value that cannot be
+decrypted (key rotated) reads as unset. Used by `notify.gotify`, `notify.email`, `guests.settings`; `providers.config` and `auth.config`
 follow the same rules with their own code.
 
-**Tests.** `test_settingsstore.py`, `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`,
+**Tests.** `test_settingsstore.py`, `test_secretbox.py` (legacy key, `reseal_*`, `cli_reseal`), `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`,
 `changing_the_url_clears_the_saved_secret`, `env_secret_is_not_sent_to_a_custom_url*`), `test_authconfig.py`
 (`env_secret_is_never_sent_to_another_issuer`, `changing_the_discovery_url_clears_the_saved_secret`),
 `test_notify_config.py` (`changing_the_gotify_url_clears_the_saved_token`, `env_smtp_password_is_not_sent_to_another_host`).
@@ -1079,7 +1080,7 @@ middleware) redirects unsigned pages to `/login?callbackUrl=` and answers `401` 
 
 **Purpose.** Operator commands inside the `janus` container: `docker exec -it janus python -m app.cli <command>`.
 
-**Behaviour** (`cli.py`): core commands `import-csv`, `sync [--apply [--force]]`, `sync-mode apply|dry-run`; provider
+**Behaviour** (`cli.py`): core commands `import-csv`, `reseal [--quiet]`, `sync [--apply [--force]]`, `sync-mode apply|dry-run`; provider
 commands registered by each spec's `cli` hook (Pi-hole: `preflight`, `backup`, `cutover`, `rollback`). Exit codes:
 0 ok, 1 provider error / preflight not ready, 2 configuration refusal. Details in
 [operations.md](operations.md#cli).

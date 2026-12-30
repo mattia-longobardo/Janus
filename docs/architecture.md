@@ -120,4 +120,4 @@ PostgreSQL, migrations in `backend/migrations/versions/` (applied at container s
 - Everything runs as user 1000. Only the sentinel needs raw sockets, granted to one binary via a file capability; the other containers drop `NET_RAW`.
 - Device identification uses only local data (OUI file, LAN announcements, DNS provider log); no external lookup services.
 - The Pi-hole admin password is never stored: cutover and rollback read it from an environment variable for one command.
-- Secrets saved from Settings (provider passwords, OIDC secrets, Gotify token, SMTP password) are encrypted with `JANUS_SECRET_KEY` (fallback `JANUS_INTERNAL_TOKEN`); API responses return only set/unset booleans.
+- Secrets saved from Settings (provider passwords, OIDC secrets, Gotify token, SMTP password) are encrypted with `JANUS_SECRET_KEY` (legacy values sealed with the `JANUS_INTERNAL_TOKEN` key open until `janus reseal`, run at every start; only `janus` receives the token); API responses return only set/unset booleans.

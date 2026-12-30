@@ -259,7 +259,8 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 - **The API is not reachable from the network.** It binds `127.0.0.1` inside the `janus` container; the browser
   can reach only the proxied routes, never `/api/internal/*`; writes must be same-origin; bodies are capped at 1 MB.
 - **Secrets at rest** (provider passwords, OIDC client secrets, Gotify token, SMTP password) are Fernet-encrypted
-  with a key derived from `JANUS_SECRET_KEY` (fallback `JANUS_INTERNAL_TOKEN`); responses carry only set/unset
+  with a key derived from `JANUS_SECRET_KEY` (values from before it existed open with the legacy
+  `JANUS_INTERNAL_TOKEN` key until `janus reseal`; only the `janus` container holds the token); responses carry only set/unset
   booleans; event payloads carry field names only. The Pi-hole admin password for cutover/rollback is read from an
   env variable for one command and never stored. Values of `.env` never appear in docs, logs or tests.
 - **Privileges.** User 1000 everywhere, `NET_RAW` dropped except for the sentinel's `janus-sniff` binary

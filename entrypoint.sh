@@ -5,6 +5,11 @@ case "${1:-api}" in
     trap 'exit 143' TERM INT
     node /app/frontend/scripts/migrate-auth.mjs
     alembic upgrade head
+    # Secrets sealed with the legacy key (JANUS_INTERNAL_TOKEN) move to JANUS_SECRET_KEY before the worker and the
+    # sentinel start (they wait for this container to be healthy and no longer receive the token).
+    if [ -n "${JANUS_SECRET_KEY:-}" ]; then
+      python -m app.cli reseal --quiet || echo "reseal: some stored secrets cannot be decrypted and read as unset"
+    fi
     uvicorn app.main:app --host 127.0.0.1 --port 8000 &
     backend=$!
     (cd /app/frontend && PORT=3000 HOSTNAME=0.0.0.0 exec node server.js) &
