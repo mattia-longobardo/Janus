@@ -67,6 +67,8 @@ an optional static IP and an access level. Everything else (reservations, alerts
 - `DELETE /api/devices/{id}` logs `device.deleted` and removes the row (its links cascade, F23). The DHCP
   reservation is dropped by the next reconcile because Janus remembers the MACs it wrote (F7). A deleted device that
   is still connected comes back as `pending` (F3).
+- `components/device-table.tsx` repeats the IP under the device name below 768 px, where the IP column is
+  scrolled out of view; mobile pending cards on Overview show the last IP too.
 
 **Configure.** Nothing.
 
@@ -704,7 +706,7 @@ restart).
 **Behaviour.** `events.py::record_event` adds a row (`type`, `mac`, `payload`, `ts`) in the caller's transaction.
 `GET /api/events?type=&mac=&before_id=&limit=` (1-500, default 50; an invalid MAC returns `[]`) pages by id.
 `/events` filters by type and MAC (clicking an event's MAC filters to that device) and loads older pages by id; `lib/events.ts` turns each
-type into a sentence. The list of types has one source, `backend/app/event_types.py`: `record_event` refuses any
+type into a sentence (a field missing from an old or partial payload shows as "—", never "undefined"). The list of types has one source, `backend/app/event_types.py`: `record_event` refuses any
 other type, and the filter's `EVENT_TYPES` is the generated `frontend/lib/event-types.generated.ts`
 (`python -m app.event_types`). Event types in use: `device.new|approved|blocked|updated|deleted|offline|ip_mismatch|private_mac|gateway`,
 `ip.conflict`, `infra.down|up`, `sync.applied|failed|mode`, `security.new_port|risky_service|risk_muted|risk_unmuted`,

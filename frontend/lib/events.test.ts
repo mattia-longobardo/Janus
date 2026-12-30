@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { describeEvent } from "@/lib/events";
+import { EVENT_TYPES, describeEvent } from "@/lib/events";
 
 const event = (type: string, payload: Record<string, unknown> = {}) => ({ id: 1, ts: "2026-10-01T10:00:00Z", type, mac: null, payload });
 
 describe("describeEvent", () => {
+  it("never shows undefined or null for an incomplete payload", () => {
+    for (const type of EVENT_TYPES) {
+      for (const payload of [{}, null]) {
+        const text = describeEvent({ type, payload } as never);
+        expect(text, type).not.toMatch(/undefined|null|NaN/);
+      }
+    }
+    expect(describeEvent({ type: "device.approved", payload: { name: "TV" } } as never)).toBe("Approved TV → — (—)");
+    expect(describeEvent({ type: "settings.channels", payload: { changed: { gotify: ["url"] } } } as never)).toBe(
+      "Notification channels changed: gotify",
+    );
+  });
+
   it.each([
     [event("device.new", { hostname: "pixel-7", ip: "192.168.1.243" }), "New device pixel-7 on 192.168.1.243"],
     [event("device.new", {}), "New device on no IP yet"],

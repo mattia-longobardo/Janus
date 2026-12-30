@@ -119,6 +119,7 @@ export function PendingLinkCard({ device }: { device: Device }) {
         <span className="truncate text-[15px] font-semibold text-text">{device.name}</span>
         <span className="text-xs text-muted">
           {device.private_mac ? "private MAC" : device.vendor ?? "unknown vendor"} · {timeOf(device.first_seen, settings.timezone, settings.time_format)}
+          {device.last_ip ? ` · ${device.last_ip}` : ""}
         </span>
       </span>
       <ChevronRight className="size-4 text-accent-text" aria-hidden />
