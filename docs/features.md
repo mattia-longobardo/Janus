@@ -928,9 +928,15 @@ meaning, so stale positions are ignored.
 - `GET /api/devices/export.xlsx?group_id=&access=`: the device list as an Excel sheet (`export.py`, local times,
   bold header, filters, frozen header), filename `janus-devices-<date>.xlsx`; "Download Excel" on `/devices`.
 - IP plan CSV (F2) and map PNG (F23) are generated in the browser.
+- Formula injection: names, vendors and hostnames are chosen by LAN devices. A value starting with `= + - @`, tab
+  or CR is written as a text cell with Excel's quote prefix (`export.py::is_formula_like`) and, in the CSV, with a
+  leading `'` (`ip-plan-export.ts::csvField`).
 
 **Tests.** `test_importer.py` (fixture `tests/fixtures/sample.csv`), `test_api_devices.py`
-(`export_devices_as_excel`); frontend `components/ip-plan-export.test.ts`.
+(`export_devices_as_excel`), `test_export.py` (`formula_like_values_are_written_as_text`); frontend
+`components/ip-plan-export.test.ts` (`csvField`).
+
+**Invariant.** No exported cell is ever a formula.
 
 **Open question.** The Excel `Access` column has no label for `guest` (raw value is written); guests only appear
 with `access=guest`.
