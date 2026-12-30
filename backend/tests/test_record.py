@@ -197,3 +197,10 @@ def test_guest_seen_at_any_ip_raises_no_mismatch(db):
     _record(db, "00:00:5E:00:53:62", "192.168.1.211", at=NOW + timedelta(minutes=10))
     _record(db, "00:00:5E:00:53:62", "192.168.1.211", at=NOW + timedelta(minutes=20))
     assert _events(db, "device.ip_mismatch") == [] and _events(db, "device.new") == []
+
+
+def test_a_device_that_stays_online_gets_a_heartbeat_sighting_every_ten_minutes(db, known):
+    for minutes in range(0, 31):
+        _record(db, KNOWN, "192.168.1.10", at=NOW + timedelta(minutes=minutes))
+    stamps = db.scalars(select(Sighting.ts).where(Sighting.mac == KNOWN).order_by(Sighting.ts)).all()
+    assert stamps == [NOW, NOW + timedelta(minutes=10), NOW + timedelta(minutes=20), NOW + timedelta(minutes=30)]

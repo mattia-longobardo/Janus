@@ -93,6 +93,13 @@ export interface ChannelDelivery {
   last_error: string | null;
 }
 
+/** `GET /api/devices/{id}/presence?hours=`: periods the device was seen, rebuilt from its sightings. */
+export interface Presence {
+  start: string;
+  end: string;
+  periods: { start: string; end: string }[];
+}
+
 export interface Rule {
   event_type: string;
   label: string;

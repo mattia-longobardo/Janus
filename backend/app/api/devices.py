@@ -1,8 +1,8 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,9 +17,11 @@ from app.health import annotate
 from app.models import Access, Device, Group
 from app.net.ipplan import AssignmentError, check_assignment
 from app.net.names import hostname_for
+from app.presence import presence_intervals
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
 APPROVED = {Access.authorized, Access.lan_only}
+MAX_PRESENCE_HOURS = 168
 
 
 class IssueOut(BaseModel):
@@ -97,6 +99,28 @@ def export_devices(group_id: int | None = None, access: Access | None = None, db
 @router.get("/{device_id}", response_model=DeviceOut)
 def get_device(device_id: uuid.UUID, db: Session = Depends(get_db)) -> Device:
     return annotate(db, [get_device_or_404(db, device_id)])[0]
+
+
+class PresencePeriod(BaseModel):
+    start: datetime
+    end: datetime
+
+
+class PresenceOut(BaseModel):
+    start: datetime
+    end: datetime
+    periods: list[PresencePeriod]
+
+
+@router.get("/{device_id}/presence", response_model=PresenceOut)
+def get_presence(device_id: uuid.UUID, hours: int = Query(default=24, ge=1, le=MAX_PRESENCE_HOURS),
+                 db: Session = Depends(get_db)) -> PresenceOut:
+    """When the device was on the network over the last `hours` (1-168), rebuilt from its sightings."""
+    device = get_device_or_404(db, device_id)
+    end = datetime.now(UTC)
+    start = end - timedelta(hours=hours)
+    periods = [PresencePeriod(start=a, end=b) for a, b in presence_intervals(db, device, start, end)]
+    return PresenceOut(start=start, end=end, periods=periods)
 
 
 @router.patch("/{device_id}", response_model=DeviceOut)

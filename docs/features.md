@@ -184,7 +184,8 @@ sweep, turned into devices, sightings and security events.
   - `device.ip_mismatch`: an approved device with a static IP seen twice in a row on another in-subnet address that
     is not in the quarantine pool, at most once per device and address per 24 h;
   - sightings are thinned: DHCP always; mDNS/NetBIOS/SSDP when the IP or the announced data changed or 6 h passed;
-    ARP when the IP changed or 10 minutes passed.
+    ARP when the IP changed, the device came back after 10 minutes away, or its last sighting (any source) is
+    10 minutes old (a heartbeat while it stays online, used by the presence timeline, F4).
 - Sightings older than `JANUS_SIGHTING_RETENTION_DAYS` (30) are purged by the worker (F4).
 
 **Configure.** `JANUS_SENTINEL_INTERFACE`, Settings → Network (interface, subnet, gateway, quarantine, sweep).
@@ -219,14 +220,21 @@ sweep, turned into devices, sightings and security events.
   *minus the time inside alert-muting maintenance windows* exceeds the threshold. One alert per outage (an event
   after the current `last_seen` already exists → none).
 - Sightings older than the retention are deleted on every run.
+- Presence timeline: `GET /api/devices/{id}/presence?hours=` (1-168, default 24; `422` outside) returns the
+  periods the device was seen (`presence.py::presence_intervals`): sightings at most 15 minutes apart merge into one
+  period (heartbeat 10 min + sweep slack), the period with the last sighting runs to `last_seen`, a lone sighting
+  is a zero-length period; at most 20 000 sightings are read. The device page shows it as a bar with a period
+  selector and the share of time seen (`components/presence-timeline.tsx`, devices with a MAC only).
 
 **Configure.** Group "Alert when a member is offline for more than N hours"; `JANUS_PRESENCE_*`.
 
-**Entry points.** `worker.py::presence_once`, `check_sentinel`, `track_maintenance`; `presence.py`.
+**Entry points.** `worker.py::presence_once`, `check_sentinel`, `track_maintenance`; `presence.py`;
+`api/devices.py::get_presence`; `components/presence-timeline.tsx`.
 
 **Data.** `devices.online/last_seen`, `events`, settings `sentinel.down_since`, `maintenance.active`.
 
-**Tests.** `test_presence.py`, `test_worker.py` (`sentinel_heartbeat_outage_is_reported_once`,
+**Tests.** `test_presence.py`, `test_api_presence.py`, `test_record.py` (heartbeat), frontend
+`components/presence-timeline.test.tsx`, `test_worker.py` (`sentinel_heartbeat_outage_is_reported_once`,
 `offline_alerts_wait_while_scanner_is_down`, `presence_once_purges_old_sightings`, `maintenance_start_and_end_are_logged`).
 
 **Invariants.** No offline evaluation while the sentinel is down (otherwise every device would "go offline").

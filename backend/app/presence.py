@@ -47,3 +47,32 @@ def evaluate_presence(
 def purge_sightings(db: Session, before: datetime) -> int:
     result = db.execute(delete(Sighting).where(Sighting.ts < before))
     return result.rowcount or 0
+
+
+# Sightings of an online device are at most SIGHTING_GAP apart (sentinel heartbeat); a longer gap, plus the time the
+# sweep needs to notice the device again, means it was away.
+PRESENCE_TOLERANCE = timedelta(minutes=15)
+MAX_TIMELINE_SIGHTINGS = 20_000
+
+
+def presence_intervals(db: Session, device: Device, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    """Periods in [start, end] when the device was seen, merged from its sightings and closed by its `last_seen`.
+
+    A lone sighting gives a zero-length period (the device was there at that moment). The period that holds the
+    last sighting runs to `last_seen` when the device kept answering after it."""
+    stamps = db.scalars(
+        select(Sighting.ts).where(Sighting.mac == device.mac, Sighting.ts >= start - PRESENCE_TOLERANCE,
+                                  Sighting.ts <= end)
+        .order_by(Sighting.ts).limit(MAX_TIMELINE_SIGHTINGS)
+    ).all()
+    periods: list[list[datetime]] = []
+    for ts in stamps:
+        if periods and ts - periods[-1][1] <= PRESENCE_TOLERANCE:
+            periods[-1][1] = ts
+        else:
+            periods.append([ts, ts])
+    last_seen = device.last_seen
+    if periods and last_seen is not None and timedelta(0) <= last_seen - periods[-1][1] <= PRESENCE_TOLERANCE:
+        periods[-1][1] = last_seen
+    clipped = [(max(a, start), min(b, end)) for a, b in periods]
+    return [(a, b) for a, b in clipped if a <= b]
