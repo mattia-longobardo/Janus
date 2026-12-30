@@ -45,6 +45,16 @@ When the current DHCP provider can serve DHCP itself (Pi-hole), changing the DHC
 
 `preflight`, `backup`, `cutover` and `rollback` are registered by the Pi-hole provider through its `cli` hook; usage is unchanged. `cutover` refuses when the DHCP role belongs to another provider. The same preflight is served at `GET /api/providers/pihole/preflight` (it replaces `/api/cutover`), and its informational `guest_rules` check does not block.
 
+## Guest range on Pi-hole
+
+Pi-hole FTL (seen on 6.9.1) answers HTTP 400 to every API write of `misc.dnsmasq_lines`, whatever the password, because that option can run programs. Janus tries once per range, then shows the exact line on `/guests` and in the `sync.failed` event, and stops sending it. Until the line is there, guests get internet but with an address of the quarantine range. To add it:
+
+1. Read the current list: `docker exec pihole pihole-FTL --config misc.dnsmasq_lines`.
+2. Write the **whole** list plus the line of Janus: `docker exec pihole pihole-FTL --config misc.dnsmasq_lines '["...", "dhcp-range=tag:guest,<start>,<end>,<lease>"]'`. The command replaces the array and restarts FTL (DNS and DHCP stop for a few seconds).
+3. The next `reconcile` (5 minutes) finds the line and clears the warning. Guests with a lease keep their old address until it expires.
+
+Change or remove the line the same way when the guest pool changes, and remove it before a `rollback`: `dnsmasq` serves DHCP on any `dhcp-range`.
+
 ## Metrics
 
 The worker serves Prometheus metrics on `janus-worker:9108/metrics` (network `metrics_internal`):
@@ -72,7 +82,7 @@ A `pg_dump` of the whole `janus` database is enough, but it must include **both*
 - **Authentik callback.** better-auth serves it at `/api/auth/callback/authentik`, the path NextAuth used; verify the redirect URI in Authentik (Applications > Providers > janus) before deploying. After the first deploy check that "Sign in with Authentik" completes.
 - **Database privileges.** better-auth creates its tables in a separate `auth` schema at start-up, so the `janus` database role needs `CREATE` on the database (`GRANT CREATE ON DATABASE janus TO janus;`) unless it owns it. Without it the start-up migration (`migrate-auth.mjs`) fails and nobody can sign in.
 - **Sessions and the first admin.** Everybody signs in again once (new session store). The first start creates the `auth` schema and there is no user yet, so every page (`/login` included) leads to `/setup`. There you either create a local admin, or press "Sign in with Authentik" (shown next to the form for every configured OIDC provider): while no user exists, the first allowlisted OIDC account to sign in becomes admin (its source stays `oidc`). Alternatively set `JANUS_ADMIN_USERNAME`/`JANUS_ADMIN_PASSWORD` before the first start to create the local admin automatically. Later allowlisted Authentik users are created as plain users on their first OIDC login.
-- **Secret key.** Production has no `JANUS_SECRET_KEY`, so stored secrets are encrypted with `JANUS_INTERNAL_TOKEN`. Rotating the token (or the key) orphans them: they read back as unset and must be re-entered. Set `JANUS_SECRET_KEY` before saving secrets to decouple the two.
+- **Secret key.** Stored secrets are encrypted with `JANUS_SECRET_KEY`, set in production since v0.3.0 (Infisical `/projects/janus`); values sealed earlier with `JANUS_INTERNAL_TOKEN` are re-encrypted at start by `reseal`. Changing `JANUS_SECRET_KEY` orphans the stored secrets: they read back as unset and must be re-entered. See [configuration.md](configuration.md#secret-key).
 - **DNS probe target.** The sentinel probes the host of the DNS provider (the Pi-hole URL by default) instead of falling back to `127.0.0.1`; compose now passes the provider env (`JANUS_PIHOLE_*`, `JANUS_DHCP_PROVIDER`, `JANUS_DNS_PROVIDER`, `JANUS_UNIFI_*`, `JANUS_INTERNAL_TOKEN`, `JANUS_SECRET_KEY`) to `janus-sentinel` too. Without it the sentinel sees no DNS provider and the probe is off.
 - **Metrics and events.** Rename `janus_pihole_up` in dashboards and alerts; `infra.*` events use `service` = `dhcp`/`dns`.
 - **E-mail.** `JANUS_SMTP_HOST` has no default; compose passes `SMTP_HOST`, so make sure it is in `.env`. Use `JANUS_SMTP_SECURITY` (and the port) for STARTTLS.

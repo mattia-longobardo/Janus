@@ -1,5 +1,6 @@
 from app import features
 from app.config import settings
+from app.models import Setting
 from app.providers import config as pc
 from app.providers import registry
 from app.providers.base import Role
@@ -44,7 +45,21 @@ def test_guests_feature_off_with_provider_without_guest_policy(client, db):
 def test_guests_feature_on_without_any_provider(client, db):
     with fake_pihole():
         pc.save_role(db, Role.DHCP, None, None)
-    assert client.get("/api/features").json()["guests"] == {"enabled": True, "pool": False, "color": "#4FC3D9", "icon": "guest"}
+    assert client.get("/api/features").json()["guests"] == {"enabled": True, "pool": False, "pool_error": None, "color": "#4FC3D9",
+                                                             "icon": "guest"}
+
+
+def test_guests_feature_reports_the_provider_error_of_the_guest_range(client, db, monkeypatch):
+    monkeypatch.setattr(settings, "pihole_password", "pw")
+    monkeypatch.setattr(settings, "dhcp_provider", "")
+    assert client.get("/api/features").json()["guests"]["pool_error"] is None
+    db.merge(Setting(key="provider.pihole.guest_range_error", value="add this line"))
+    db.commit()
+    assert client.get("/api/features").json()["guests"]["pool_error"] == "add this line"
+    # Another DHCP provider: the old Pi-hole error no longer matters.
+    with fake_pihole():
+        pc.save_role(db, Role.DHCP, None, None)
+    assert client.get("/api/features").json()["guests"]["pool_error"] is None
 
 
 def test_guests_feature_carries_the_configured_look(client, db):

@@ -458,7 +458,9 @@ and the tooling to take over DHCP from the router and give it back.
 - `after_sync`: keeps exactly one `dhcp-range=tag:guest,<start>,<end>,<lease>` line in `misc.dnsmasq_lines` (other
   lines untouched; nothing written when already right; removed when the pool is cleared). Without `app_sudo`
   Pi-hole answers 403: recorded once per distinct reason as `sync.failed` (setting
-  `provider.pihole.guest_range_error`), not a crash.
+  `provider.pihole.guest_range_error`), not a crash. FTL 6.9.1 closes the option to the API (400 "not via the API"):
+  the reason then carries the line to add or remove by hand, the same change is not sent again, and the error clears
+  when Pi-hole has the line ([operations.md](operations.md#guest-range-on-pi-hole)).
 - `force_renew` revokes the lease by IP; `dhcp_server_active` reads `dhcp.active`; `query_log` reads
   `/api/queries` (on-disk database for windows over 24 h); `probe_host` is the URL host; `check` counts reservations.
 - Cutover tooling (`cutover.py`, `cli.py`, `api.py`):
@@ -560,7 +562,7 @@ time, without a group or static IP.
 - `DELETE /api/guests/{id}` logs `guest.removed`, deletes, enforces and revokes the lease.
 - The guest pool is `network.guest_start/guest_end` (F20); Pi-hole writes it as a tagged range (F9).
 - UI: `/guests` (soonest expiry first, source of the expiry, change expiry, remove, add by MAC; a warning when no
-  pool is set and the provider quarantines); the Guests row on `/groups` (look, pool, rules); "Approve as guest"
+  pool is set and the provider quarantines, an error when the provider does not have the guest range); the Guests row on `/groups` (look, pool, rules); "Approve as guest"
   in the approve form; sidebar entry and counter only while guests are enabled.
 
 **Configure.** `JANUS_GUEST_START`/`JANUS_GUEST_END` or Groups → Guests; rules and look in Groups → Guests.
@@ -904,7 +906,7 @@ other than the one it was entered for; rotating the key orphans stored secrets
 **Purpose.** Every optional area turns itself on from configuration; the frontend hides what is off.
 
 **Behaviour.** `features.py::FEATURE_PROVIDERS` → `GET /api/features`: `notify` (readiness per channel),
-`providers` (F8), `guests` (`enabled`, `pool`, `color`, `icon`). A failing feature provider returns `{}` and rolls
+`providers` (F8), `guests` (`enabled`, `pool`, `pool_error`, `color`, `icon`). A failing feature provider returns `{}` and rolls
 the session back so the others still answer. The frontend loads it in `FeaturesProvider` (every 30 s and after
 writes); `lib/nav.ts` hides gated menu items until features load (Guests when enabled, Notifications when a channel
 is ready); provider pages come from `providerNav`; Settings sections from `EXTRA_SECTIONS`.

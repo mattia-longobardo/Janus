@@ -194,7 +194,7 @@ export interface ProvidersFeature {
 export interface Features {
   notify?: { email: boolean; gotify: boolean };
   providers?: ProvidersFeature;
-  guests?: { enabled: boolean; pool: boolean; color?: string; icon?: string };
+  guests?: { enabled: boolean; pool: boolean; pool_error?: string | null; color?: string; icon?: string };
 }
 
 export type ProviderRole = "dhcp" | "dns";

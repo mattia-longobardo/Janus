@@ -30,6 +30,7 @@ export default function GuestsPage() {
   const online = guests.filter((g) => g.online).length;
   // Without a pool a provider with a quarantine range hands guests a quarantine address, which has no gateway.
   const poolMissing = features?.guests?.pool === false && hasCapability(features, "dhcp", "quarantine");
+  const poolError = features?.guests?.pool_error;
 
   async function remove(g: Guest) {
     if (!window.confirm(`Remove ${g.name}? If it is still connected it will show up again in Pending.`)) return;
@@ -62,6 +63,13 @@ export default function GuestsPage() {
         }
       />
       {poolMissing && <Notice>Set a guest pool in Groups → Guests, otherwise guests get quarantine addresses without internet.</Notice>}
+      {poolError && (
+        <Notice tone="error">
+          <span className="break-words">
+            The guest range is not active on {features?.providers?.dhcp?.label ?? "the DHCP provider"}. {poolError}
+          </span>
+        </Notice>
+      )}
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {guestsRes.error && <Notice tone="error">{guestsRes.error}</Notice>}
       {adding && (

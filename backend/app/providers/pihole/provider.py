@@ -19,6 +19,9 @@ POLICIES = frozenset({Policy.FULL, Policy.LAN_ONLY, Policy.GUEST})
 # Janus' own line in misc.dnsmasq_lines, recognised by this prefix (no comment marker: ruling R28).
 GUEST_RANGE_PREFIX = "dhcp-range=tag:guest,"
 GUEST_RANGE_ERROR_KEY = f"provider.{KIND}.guest_range_error"   # last reported failure, so it is reported once
+# FTL's 400 for misc.dnsmasq_lines: the option is closed to the API whatever the credentials (seen on 6.9.1; its
+# directives can run programs), so only someone on the Pi-hole host can write the line.
+API_LOCKED = "not via the API"
 # A dnsmasq lease time; nothing else may reach the dhcp-host and dhcp-range lines (no ',' or newline).
 LEASE_PATTERN = r"^(\d+[smhdw]?|infinite)$"
 DISK_AFTER_S = 24 * 3600   # Pi-hole keeps the last 24 h in memory; older queries need the on-disk database
@@ -69,21 +72,31 @@ class PiholeProvider:
         return render(reservation, self.config.lease)
 
     def after_sync(self, db: Session) -> None:
-        """Keep the guest dhcp-range in step with the guest pool. Pi-hole refuses the write for an app password
-        until the cutover turns on app_sudo: that is a sync failure to report (once per distinct reason), not a
-        crash."""
+        """Keep the guest dhcp-range in step with the guest pool. A refused write is a sync failure to report (once
+        per distinct reason), not a crash: 403 for an app password until the cutover turns on app_sudo, 400 when
+        Pi-hole closes the option to the API. The latter cannot heal by itself, so the same change is not sent
+        again: the reason carries the line to edit by hand and clears once Pi-hole has it."""
+        last = db.get(Setting, GUEST_RANGE_ERROR_KEY)
+        pool = load_netconfig(db).guest_pool()
+        lines = read_dnsmasq_lines(self.client)
+        by_hand = manual_guest_range(lines, pool, self.config.lease)
+        if by_hand is not None and last is not None and last.value == by_hand:
+            return
         try:
-            self.ensure_guest_range(load_netconfig(db).guest_pool(), self.config.lease)
+            self.ensure_guest_range(pool, self.config.lease)
         except ProviderError as exc:
             if not exc.rejected:
                 raise
-            reason = "guest range needs app_sudo (run the cutover)" if exc.status == 403 else f"guest range: {exc}"
-            last = db.get(Setting, GUEST_RANGE_ERROR_KEY)
+            if exc.status == 403:
+                reason = "guest range needs app_sudo (run the cutover)"
+            elif by_hand is not None and API_LOCKED in str(exc):
+                reason = by_hand
+            else:
+                reason = f"guest range: {exc}"
             if last is None or last.value != reason:
                 db.merge(Setting(key=GUEST_RANGE_ERROR_KEY, value=reason))
                 record_event(db, "sync.failed", None, {"failed": [reason]})
             return
-        last = db.get(Setting, GUEST_RANGE_ERROR_KEY)
         if last is not None:
             db.delete(last)
             db.flush()
@@ -129,15 +142,34 @@ def guest_range_lines(lines: list[str]) -> list[str]:
     return [line.strip() for line in lines if line.strip().startswith(GUEST_RANGE_PREFIX)]
 
 
-def write_guest_range(client: PiholeApi, pool: IpRange | None, lease: str) -> None:
-    """Write Janus' `dhcp-range=tag:guest,...` line to misc.dnsmasq_lines (or drop it without a pool). Lines
-    without the prefix are never touched; nothing is written when the line is already right."""
+def read_dnsmasq_lines(client: PiholeApi) -> list[str]:
     try:
         lines = client.get_config("misc/dnsmasq_lines")["misc"]["dnsmasq_lines"]
     except (KeyError, TypeError) as exc:
         raise PiholeError("GET /api/config/misc/dnsmasq_lines: unexpected reply") from exc
     if not isinstance(lines, list) or not all(isinstance(line, str) for line in lines):
         raise PiholeError("GET /api/config/misc/dnsmasq_lines: unexpected reply, not a list of lines")
+    return lines
+
+
+def manual_guest_range(lines: list[str], pool: IpRange | None, lease: str) -> str | None:
+    """What to do by hand on the Pi-hole host to get the guest range right; None when it already is."""
+    present = guest_range_lines(lines)
+    wanted = [guest_range_line(pool, lease)] if pool is not None else []
+    if present == wanted:
+        return None
+    steps = []
+    if present:
+        steps.append(f"remove this line from misc.dnsmasq_lines on the Pi-hole host: {' and '.join(present)}")
+    if wanted:
+        steps.append(f"add this line to misc.dnsmasq_lines on the Pi-hole host: {wanted[0]}")
+    return f"Pi-hole does not let Janus change it through the API: {'; '.join(steps)}"
+
+
+def write_guest_range(client: PiholeApi, pool: IpRange | None, lease: str) -> None:
+    """Write Janus' `dhcp-range=tag:guest,...` line to misc.dnsmasq_lines (or drop it without a pool). Lines
+    without the prefix are never touched; nothing is written when the line is already right."""
+    lines = read_dnsmasq_lines(client)
     wanted = [guest_range_line(pool, lease)] if pool is not None else []
     if guest_range_lines(lines) == wanted:
         return

@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app import guests
+from app.models import Setting
 from app.netconfig import load_netconfig
 from app.notify.config import channel_ready
 from app.providers import runtime
@@ -18,11 +19,15 @@ log = logging.getLogger(__name__)
 def guests_feature(db: Session) -> dict[str, Any]:
     """Guests work with a DHCP provider that supports them, or with none (Janus only keeps the list). Without a
     pool Pi-hole guests would get quarantine addresses, hence no router: the page warns when `pool` is false.
+    `pool_error` is why the provider does not have the guest range (provider.<kind>.guest_range_error), or null.
     color/icon are the guests' look, so every page draws them without its own request."""
     look = guests.look(db)
+    dhcp = load_role(db, Role.DHCP)
+    error = db.get(Setting, f"provider.{dhcp.spec.kind}.guest_range_error") if dhcp is not None else None
     return {
-        "enabled": Policy.GUEST in runtime.policies(db) or load_role(db, Role.DHCP) is None,
+        "enabled": Policy.GUEST in runtime.policies(db) or dhcp is None,
         "pool": bool(load_netconfig(db).guest_pool()),
+        "pool_error": error.value if error is not None else None,
         "color": look["color"],
         "icon": look["icon"],
     }

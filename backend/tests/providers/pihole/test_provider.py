@@ -267,6 +267,48 @@ def test_guest_range_failure_is_reported_once_until_it_changes(db, pool):
     assert len(_failures(db)) == 2
 
 
+def _error(db):
+    row = db.get(Setting, "provider.pihole.guest_range_error")
+    return row.value if row else None
+
+
+def test_guest_range_locked_in_the_api_is_not_retried_every_cycle(db, pool, monkeypatch):
+    """FTL answers 400 to every API write of misc.dnsmasq_lines: only a changed range is worth a new attempt."""
+    fake = FakePihole()
+    fake.patch_status = 400
+    store = PiholeProvider(fake, CFG)
+    for _ in range(3):
+        apply_sync(db, store, "pihole", SPEC.policies)
+    assert fake.patch_attempts == 1
+    assert len(_failures(db)) == 1
+    assert "add this line to misc.dnsmasq_lines on the Pi-hole host: dhcp-range=tag:guest,192.168.1.200,192.168.1.229,24h" in _error(db)
+
+    monkeypatch.setattr(settings, "guest_end", "192.168.1.219")
+    apply_sync(db, store, "pihole", SPEC.policies)
+    apply_sync(db, store, "pihole", SPEC.policies)
+    assert fake.patch_attempts == 2 and len(_failures(db)) == 2
+    assert "192.168.1.219" in _error(db)
+
+    # The operator adds the line by hand: the error clears without another write.
+    fake.config["misc"]["dnsmasq_lines"].append("dhcp-range=tag:guest,192.168.1.200,192.168.1.219,24h")
+    apply_sync(db, store, "pihole", SPEC.policies)
+    assert _error(db) is None and fake.patch_attempts == 2
+
+
+def test_locked_guest_range_asks_to_remove_the_line_when_the_pool_is_cleared(db, pool, monkeypatch):
+    fake = FakePihole()
+    line = "dhcp-range=tag:guest,192.168.1.200,192.168.1.229,24h"
+    fake.config["misc"]["dnsmasq_lines"].append(line)
+    fake.patch_status = 400
+    monkeypatch.setattr(settings, "guest_start", "")
+    monkeypatch.setattr(settings, "guest_end", "")
+    store = PiholeProvider(fake, CFG)
+    apply_sync(db, store, "pihole", SPEC.policies)
+    apply_sync(db, store, "pihole", SPEC.policies)
+    assert fake.patch_attempts == 1
+    assert f"remove this line from misc.dnsmasq_lines on the Pi-hole host: {line}" in _error(db)
+
+
 @pytest.mark.parametrize("reply", [{}, {"misc": {}}, {"misc": {"dnsmasq_lines": "x"}}, {"misc": None}])
 def test_unexpected_dnsmasq_lines_reply_is_a_provider_error(reply):
     fake = FakePihole()

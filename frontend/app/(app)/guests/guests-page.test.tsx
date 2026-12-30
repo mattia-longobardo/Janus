@@ -54,6 +54,13 @@ describe("GuestsPage", () => {
     expect(screen.queryByText(/Set a guest pool/)).toBeNull();
   });
 
+  it("shows why the guest range is not active on the provider", async () => {
+    setup({ guests: { enabled: true, pool: true, pool_error: "add this line on the Pi-hole host" }, providers: { dhcp: DHCP, dns: null } });
+    render(<GuestsPage />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("The guest range is not active on Pi-hole. add this line on the Pi-hole host");
+  });
+
   it("removes a guest after confirming", async () => {
     setup({ guests: { enabled: true, pool: true } });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);

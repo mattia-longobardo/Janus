@@ -9,6 +9,12 @@ from app.providers.pihole.client import PiholeError
 from app.providers.pihole.cutover import QUARANTINE_LINES
 from app.providers.pihole.provider import PiholeProvider
 
+PATCH_REPLIES = {
+    400: '{"error":{"key":"bad_request","message":"This config option can only be set in pihole.toml, through an '
+         'environment variable or using pihole-FTL --config, not via the API","hint":"misc.dnsmasq_lines"},',   # FTL 6.9.1
+    403: "forbidden",
+}
+
 
 class FakeConfig:
     """Pi-hole's /api/config: GET returns the subtree under its path, PATCH merges objects and replaces arrays."""
@@ -17,6 +23,7 @@ class FakeConfig:
     patches: list[dict[str, Any]]
     fail_config: bool = False
     patch_status: int | None = None   # set to e.g. 403 to refuse PATCH (app password without app_sudo)
+    patch_attempts: int = 0
 
     def get_config(self, path: str) -> dict[str, Any]:
         if self.fail_config:
@@ -31,8 +38,10 @@ class FakeConfig:
         return {parts[0]: out}
 
     def patch_config(self, config: dict[str, Any]) -> None:
+        self.patch_attempts += 1
         if self.patch_status is not None:
-            raise PiholeError(f"PATCH /api/config failed: HTTP {self.patch_status} forbidden", status=self.patch_status)
+            text = PATCH_REPLIES.get(self.patch_status, "")
+            raise PiholeError(f"PATCH /api/config failed: HTTP {self.patch_status} {text}", status=self.patch_status)
         self.patches.append(config)
         _merge(self.config, copy.deepcopy(config))
 
