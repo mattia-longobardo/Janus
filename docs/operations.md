@@ -33,7 +33,8 @@ Inside the `janus` container:
 | Command | Purpose |
 |---|---|
 | `import-csv <file> [--dry-run]` | Import devices from a CSV export and infer group ranges |
-| `sync [--apply]` | Show (or apply) the reservation diff of the DHCP provider now (generic) |
+| `sync [--apply [--force]]` | Show (or apply) the reservation diff of the DHCP provider now (generic). `--apply` is refused (exit 2) while the sync mode is `dry-run`; `--force` writes anyway, a deliberate operator override |
+| `reseal [--quiet]` | Re-encrypt every stored secret with `JANUS_SECRET_KEY` (legacy values sealed with the `JANUS_INTERNAL_TOKEN` key). Idempotent; also run at every `janus` start. Exit 2 without `JANUS_SECRET_KEY`, 1 when some secret opens with neither key (it reads as unset: enter it again) |
 | `sync-mode apply\|dry-run` | Switch enforcement for any DHCP provider (refused without one taking reservations); records a `sync.mode` event |
 | `preflight` | Check that the DHCP cutover can start; non-zero exit while something blocks |
 | `backup` | Save a Pi-hole Teleporter export and a Janus data dump to `janus/backups/<timestamp>/` |
@@ -94,7 +95,7 @@ Events are written to the `events` table and dispatched every 15 s, through the 
 | `device.ip_mismatch` | e-mail only |
 | `guest.added`, `guest.expired`, `guest.removed` | off (enable in Notifications rules) |
 
-Quiet hours defer non-urgent messages; Redis debouncing collapses bursts of the same alert.
+Quiet hours (and maintenance windows, for the muted types) defer non-urgent messages: they are sent when the window ends (offline and infrastructure alerts only if still true); Redis debouncing collapses bursts of the same alert.
 
 ## Tests
 

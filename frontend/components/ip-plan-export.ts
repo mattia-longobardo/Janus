@@ -1,8 +1,13 @@
 import type { Device, Group } from "@/lib/types";
 
-function csvField(value: string | null | undefined): string {
-  const text = value ?? "";
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+// Names come from devices on the LAN: a value a spreadsheet would run as a formula gets a leading apostrophe
+// (OWASP CSV injection, PERS-1090 SEC-06).
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+export function csvField(value: string | null | undefined): string {
+  const raw = value ?? "";
+  const text = FORMULA_START.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function devicesCsv(devices: Device[], groups: Group[]): string {

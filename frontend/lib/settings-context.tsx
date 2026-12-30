@@ -30,8 +30,8 @@ const SettingsContext = createContext<{ settings: AppSettings; reload: () => Pro
   reload: async () => {},
 });
 
-export function SettingsProvider({ children }: { children: ReactNode }) {
-  const { data, reload } = useResource<AppSettings>("/settings", { refreshMs: 15_000 });
+export function SettingsProvider({ children, initial }: { children: ReactNode; initial?: AppSettings }) {
+  const { data, reload } = useResource<AppSettings>("/settings", { refreshMs: 15_000, initial });
   return <SettingsContext.Provider value={{ settings: data ?? DEFAULT_SETTINGS, reload }}>{children}</SettingsContext.Provider>;
 }
 

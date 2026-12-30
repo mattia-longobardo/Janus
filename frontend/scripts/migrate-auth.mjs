@@ -17,6 +17,10 @@ await bootstrap.connect();
 await bootstrap.query("CREATE SCHEMA IF NOT EXISTS auth");
 await bootstrap.end();
 
+// Same list as lib/auth/ip.ts (AUTH_TRUSTED_PROXIES or the defaults).
+const DEFAULT_TRUSTED_PROXIES = ["172.16.0.0/12", "10.89.67.1/32", "127.0.0.1/32", "::1/128"];
+const trusted = (process.env.AUTH_TRUSTED_PROXIES ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+
 const pool = new pg.Pool({ connectionString: url, options: "-c search_path=auth" });
 const auth = betterAuth({
   database: pool,
@@ -26,7 +30,7 @@ const auth = betterAuth({
   user: { additionalFields: { source: { type: "string", defaultValue: "oidc", input: false } } },
   plugins: [username(), admin({ defaultRole: "user" })],
   // The tables are about to be created: skip the start-up schema check.
-  advanced: { database: { validateSchema: false } },
+  advanced: { database: { validateSchema: false }, ipAddress: { trustedProxies: trusted.length ? trusted : DEFAULT_TRUSTED_PROXIES } },
 });
 
 const { toBeCreated, toBeAdded, toBeAddedIndexes, runMigrations } = await getMigrations(auth.options);

@@ -114,13 +114,13 @@ export function IconTile({ Icon, color, size = 36, muted = false }: { Icon: Luci
 
 export function Checkbox({ className, label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label?: ReactNode }) {
   const box = (
-    <span className="relative inline-flex size-[22px] shrink-0">
+    <span className="relative inline-flex size-6 shrink-0">
       <input
         type="checkbox"
         className="peer absolute inset-0 m-0 cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-line2 bg-bg checked:border-accent checked:bg-accent"
         {...props}
       />
-      <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute inset-[3px] size-4 text-accent-ink opacity-0 peer-checked:opacity-100" />
+      <Check aria-hidden strokeWidth={3} className="pointer-events-none absolute inset-1 size-4 text-accent-ink opacity-0 peer-checked:opacity-100" />
     </span>
   );
   if (!label) return <span className={className}>{box}</span>;

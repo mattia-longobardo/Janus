@@ -112,9 +112,46 @@ def test_secret_is_encrypted_and_kept_when_omitted(db):
     pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.2", "password": "new"})
     raw = db.get(Setting, pc.KEY).value["dhcp"]["config"]["password"]
     assert raw.startswith("fernet:")
-    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.3"})
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.2/", "lease": "12h"})
     assert pc.load_role(db, Role.DHCP).config.password == "new"
     assert pc.view_role(db, Role.DHCP)["config"]["password"] is True
+
+
+def test_changing_the_url_clears_the_saved_secret(db):
+    """SEC-02: the password entered for one host is never sent to another one."""
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.2", "password": "new"})
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.3"})
+    assert pc.load_role(db, Role.DHCP).config.password == ""
+    assert "password" not in db.get(Setting, pc.KEY).value["dhcp"]["config"]
+    assert pc.view_role(db, Role.DHCP)["config"]["password"] is False
+
+
+def test_changing_the_url_with_a_new_secret_keeps_the_new_one(db):
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.2", "password": "old"})
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.3", "password": "fresh"})
+    assert pc.load_role(db, Role.DHCP).config.password == "fresh"
+
+
+def test_env_secret_is_not_sent_to_a_custom_url(db):
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.9"})
+    assert pc.load_role(db, Role.DHCP).config.password == ""
+
+
+def test_env_secret_is_not_sent_to_a_custom_url_saved_before_the_fix(db):
+    db.merge(Setting(key=pc.KEY, value={"dhcp": {"kind": "pihole", "config": {"url": "http://10.0.0.9"}}}))
+    db.flush()
+    assert pc.load_role(db, Role.DHCP).config.password == ""
+
+
+def test_back_to_the_env_url_uses_the_env_secret_again(db):
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.9", "password": "x"})
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://192.168.1.220:1000"})
+    assert pc.load_role(db, Role.DHCP).config.password == "pw"
+
+
+def test_env_password_retyped_for_a_custom_url_is_stored(db):
+    pc.save_role(db, Role.DHCP, "pihole", {"url": "http://10.0.0.9", "password": "pw"})
+    assert pc.load_role(db, Role.DHCP).config.password == "pw"
 
 
 def test_value_equal_to_env_drops_the_override(db):

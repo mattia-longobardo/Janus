@@ -9,7 +9,7 @@ from app.db import get_db
 from app.enforcement.sync import apply_sync, plan_sync
 from app.providers.base import ProviderError
 from app.providers.runtime import DhcpRef, record_dhcp_identity
-from app.syncmode import SyncMode, set_sync_mode
+from app.syncmode import SyncMode, load_sync_mode, set_sync_mode
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
@@ -33,6 +33,9 @@ def sync_plan(db: Session = Depends(get_db), dhcp: DhcpRef | None = Depends(get_
 @router.post("/apply")
 def sync_apply(db: Session = Depends(get_db), dhcp: DhcpRef | None = Depends(get_dhcp)) -> dict[str, Any]:
     kind, policies, factory = _require(dhcp)
+    if load_sync_mode(db) != "apply":
+        # Nothing is written in dry-run, not even on an explicit request (SEC-05): switch the mode first.
+        raise HTTPException(status.HTTP_409_CONFLICT, "enforcement is in dry-run: switch to apply to write to the DHCP provider")
     try:
         with factory() as store:
             diff = apply_sync(db, store, kind, policies)
@@ -50,7 +53,7 @@ class ModeIn(BaseModel):
 @router.post("/mode")
 def sync_mode(body: ModeIn, db: Session = Depends(get_db),
               dhcp: DhcpRef | None = Depends(get_dhcp)) -> dict[str, Any]:
-    """Provider-neutral enforcement switch; the UI shows it to admins only (the API trusts the internal token)."""
+    """Provider-neutral enforcement switch (admin only, like every write: `require_admin_for_writes`)."""
     if body.mode == "apply" and dhcp is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "no DHCP provider with reservations: cannot enforce")
     if body.mode == "apply":

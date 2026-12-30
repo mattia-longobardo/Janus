@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.maintenance import Window
 from app.models import Access, Device, Event, Group, Sighting
-from app.presence import evaluate_presence, purge_sightings
+from app.presence import evaluate_presence, presence_intervals, purge_sightings
 
 ROME = ZoneInfo("Europe/Rome")
 REBOOT = [Window(time(5, 0), timedelta(minutes=15))]
@@ -89,3 +89,36 @@ def test_purge_sightings(db):
     db.flush()
     assert purge_sightings(db, NOW - timedelta(days=30)) == 1
     assert db.scalar(select(func.count()).select_from(Sighting)) == 1
+
+
+def _sight(db, mac, *minutes_ago):
+    db.add_all([Sighting(mac=mac, ip="192.168.1.120", source="arp", ts=NOW - timedelta(minutes=m)) for m in minutes_ago])
+    db.flush()
+
+
+def test_presence_merges_heartbeats_and_splits_on_long_gaps(db, meters):
+    device = _device(db, meters, NOW - timedelta(minutes=125), online=False)
+    _sight(db, device.mac, 300, 290, 280, 130)
+    periods = presence_intervals(db, device, NOW - timedelta(hours=6), NOW)
+    assert periods == [(NOW - timedelta(minutes=300), NOW - timedelta(minutes=280)),
+                       (NOW - timedelta(minutes=130), NOW - timedelta(minutes=125))]
+
+
+def test_presence_of_an_online_device_runs_to_last_seen(db, meters):
+    device = _device(db, meters, NOW - timedelta(minutes=1))
+    _sight(db, device.mac, 20, 10)
+    assert presence_intervals(db, device, NOW - timedelta(hours=1), NOW) == [
+        (NOW - timedelta(minutes=20), NOW - timedelta(minutes=1))]
+
+
+def test_presence_is_clipped_to_the_range_and_ignores_other_devices(db, meters):
+    device = _device(db, meters, NOW - timedelta(minutes=50), online=False)
+    _sight(db, device.mac, 70, 60, 50)
+    _sight(db, "00:00:5E:00:53:99", 30)
+    assert presence_intervals(db, device, NOW - timedelta(hours=1), NOW) == [
+        (NOW - timedelta(hours=1), NOW - timedelta(minutes=50))]
+
+
+def test_presence_is_empty_without_sightings(db, meters):
+    device = _device(db, meters, None, online=False)
+    assert presence_intervals(db, device, NOW - timedelta(hours=1), NOW) == []

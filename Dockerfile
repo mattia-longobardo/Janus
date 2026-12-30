@@ -1,4 +1,5 @@
-FROM node:26-slim AS web
+# Base images pinned by digest (tag kept for readability); Dependabot proposes updates (.github/dependabot.yml).
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS web
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
@@ -6,7 +7,7 @@ COPY frontend/ ./
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl libpcap0.8 libcap2-bin nmap ieee-data libatomic1 libstdc++6 \
@@ -14,8 +15,9 @@ RUN apt-get update \
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app/backend
-COPY backend/requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
+# requirements.lock: every version and hash pinned (uv pip compile --generate-hashes, see AGENTS.md).
+COPY backend/requirements.lock .
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock \
     && cp "$(readlink -f /usr/local/bin/python3.12)" /usr/local/bin/janus-sniff \
     && setcap cap_net_raw+ep /usr/local/bin/janus-sniff
 COPY backend/ .

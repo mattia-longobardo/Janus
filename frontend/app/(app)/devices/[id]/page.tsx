@@ -10,6 +10,7 @@ import { InfoCard, InfoRow, StatCard } from "@/components/device-info";
 import { HealthBanner } from "@/components/health";
 import { adviceList, riskLevel, sortServices } from "@/components/device-security";
 import { EventList } from "@/components/event-list";
+import { PresenceTimeline } from "@/components/presence-timeline";
 import { Button, Card, Field, IconTile, Notice, StatusDot, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { deleteDevice } from "@/lib/delete-device";
@@ -109,7 +110,7 @@ export default function DevicePage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <Link href={fromMap ? "/map" : "/devices"} className="self-start text-sm no-underline">
+      <Link href={fromMap ? "/map" : "/devices"} className="inline-flex min-h-6 items-center self-start text-sm no-underline">
         <span className="text-ok hover:text-text">{fromMap ? "← Network map" : "← All devices"}</span>
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-6">
@@ -287,6 +288,7 @@ export default function DevicePage() {
         </section>
       </div>
 
+      {device.mac && <PresenceTimeline deviceId={device.id} />}
       <section className="rounded-[14px] border border-line bg-card px-6 py-5">
         <h2 className="mb-2 font-display text-[19px] font-bold">Recent events</h2>
         <EventList events={eventsRes.data ?? []} />

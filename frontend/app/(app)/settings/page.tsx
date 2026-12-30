@@ -89,12 +89,15 @@ export default function SettingsPage() {
   const [net, setNet] = useState<NetDraft>(() => toDraft(settings));
   const [netError, setNetError] = useState<{ field: NetworkField; text: string }>();
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string }>();
+  // Node and the browser ship different ICU zone lists and labels: build the list after hydration only (bug #1).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const zones = useMemo(() => {
-    const list = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+    const list = mounted && typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
     const all = list.includes(settings.timezone) ? list : [settings.timezone, ...list];
     const now = new Date();
-    return all.map((zone) => ({ zone, label: zoneLabel(zone, now) }));
-  }, [settings.timezone]);
+    return all.map((zone) => ({ zone, label: mounted ? zoneLabel(zone, now) : zone }));
+  }, [settings.timezone, mounted]);
 
   useEffect(() => setGeneral({ timezone: settings.timezone, time_format: settings.time_format }), [settings.timezone, settings.time_format]);
   useEffect(() => setNet(toDraft(settings)), [settings]);
@@ -345,7 +348,7 @@ function WindowCard({
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <input
             aria-label="Window name"
-            className="w-full bg-transparent text-[15px] font-semibold outline-none focus:underline"
+            className="min-h-6 w-full bg-transparent text-[15px] font-semibold outline-none focus:underline"
             value={w.name}
             maxLength={64}
             onChange={(e) => set("name", e.target.value)}
@@ -412,7 +415,7 @@ function WindowCard({
       <div className="flex flex-col">
         <Checkbox label="Mute offline and infrastructure alerts" checked={w.mute_alerts} onChange={(e) => set("mute_alerts", e.target.checked)} />
         <Checkbox
-          label="Pause ARP isolation while the gateway reboots"
+          label="Pause enforcement (no DHCP provider writes) while the gateway reboots"
           checked={w.pause_isolation}
           onChange={(e) => set("pause_isolation", e.target.checked)}
         />

@@ -10,8 +10,8 @@ const FeaturesContext = createContext<{ features: Features | null; reload: () =>
   reload: async () => {},
 });
 
-export function FeaturesProvider({ children }: { children: ReactNode }) {
-  const { data, reload } = useResource<Features>("/features", { refreshMs: 30_000 });
+export function FeaturesProvider({ children, initial }: { children: ReactNode; initial?: Features }) {
+  const { data, reload } = useResource<Features>("/features", { refreshMs: 30_000, initial });
   return <FeaturesContext.Provider value={{ features: data ?? null, reload }}>{children}</FeaturesContext.Provider>;
 }
 

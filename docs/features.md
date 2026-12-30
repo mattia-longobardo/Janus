@@ -67,6 +67,8 @@ an optional static IP and an access level. Everything else (reservations, alerts
 - `DELETE /api/devices/{id}` logs `device.deleted` and removes the row (its links cascade, F23). The DHCP
   reservation is dropped by the next reconcile because Janus remembers the MACs it wrote (F7). A deleted device that
   is still connected comes back as `pending` (F3).
+- `components/device-table.tsx` repeats the IP under the device name below 768 px, where the IP column is
+  scrolled out of view; mobile pending cards on Overview show the last IP too.
 
 **Configure.** Nothing.
 
@@ -108,42 +110,46 @@ port-scan schedule.
 - `PATCH /api/groups/{id}`: required fields cannot be set to null (`422`); changing the range is refused with `409`
   when a member's static IP would fall outside it.
 - `DELETE /api/groups/{id}` is refused (`409`) while the group has devices.
+- `GET /api/groups` returns every group with its `device_count` from one `GROUP BY` query (no query per group).
 - `GET /api/groups/{id}/next-free-ip[?device_id=]`: lowest assignable address; `device_id` ignores that device's
   own address (used by "First free" in the device editor).
 - `POST /api/groups/{id}/compact?dry_run=true|false` ("Close gaps"): renumbers the members with a static IP from the
   start of the range, keeping their order. The gateway and the providers' own IPs (`runtime.infrastructure_ips`)
   are *pinned* and never moved or handed out. With `dry_run=false` it writes the new addresses in two steps (clear,
-  then set, to dodge the unique constraint) and logs `group.compacted`.
-- The IP plan page draws the 256 addresses of the subnet as a grid with groups, devices, reserved slots, the
-  quarantine pool (only with a provider that has `QUARANTINE`) and the guest pool (used = guests whose current
-  address is inside it), and downloads `janus-ip-plan.csv` (`name,mac,static_ip,group`, pending devices excluded).
+  then set, to dodge the unique constraint) and logs `group.compacted`. It only saves: the DHCP provider gets the
+  new reservations at the next reconcile (`JANUS_RECONCILE_INTERVAL_S`, 300 s), as the preview says.
+- "Sync now" (`components/sync-now.tsx`, admins only, shown with a DHCP provider that takes reservations) appears
+  after Close gaps and after an approval on `/pending`: in `apply` it calls `POST /api/sync/apply` and shows the
+  counts; in `dry-run` it writes nothing, shows the counts of `GET /api/sync/plan` and says how to enable writes.
+- The IP plan page draws any subnet from `/16` to `/30` one `/24` block at a time (`lib/ipplan.ts` works on
+  32-bit addresses; a "Block" selector appears when there is more than one; the gateway's block is shown first).
+  Network and broadcast are those of the whole subnet. The grid (`components/ip-grid.tsx`) is an ARIA grid with a
+  roving tabindex: one Tab stop, arrows, Home/End (row), Ctrl+Home/End (block), PageUp/PageDown (4 rows). It
+  shows groups, devices, reserved slots, the quarantine pool (only with a provider that has `QUARANTINE`) and the
+  guest pool (used = guests whose current address is inside it). Below 768 px the grid gives way to a list of the
+  reserved addresses by range. The page downloads `janus-ip-plan.csv` (`name,mac,static_ip,group`, pending
+  devices excluded); ranges across blocks are labelled with full addresses (`rangeLabel`).
 - The Groups page edits groups (custom colour picker, icon, range, default access, offline alert, scan schedule),
   shows a read-only quarantine row and a Guests row (F11).
 
 **Configure.** Nothing beyond the network settings (F20).
 
-**Entry points.** `api/groups.py`; pages `/groups`, `/ip-plan`; `components/compact-group.tsx`,
+**Entry points.** `api/groups.py`; pages `/groups`, `/ip-plan`; `components/compact-group.tsx`, `components/sync-now.tsx`,
 `components/custom-color.tsx`, `components/look-picker.tsx`, `components/hours-rule.tsx`,
-`components/ip-plan-export.ts`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
+`components/ip-plan-export.ts`, `components/ip-grid.tsx`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
 
 **Data.** `groups`; `devices.group_id`, `devices.static_ip`.
 
 **Tests.** `test_ipplan.py`, `test_api_groups.py` (incl. `compact_closes_gaps_in_order_and_keeps_pinned_addresses`);
-frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test.tsx`,
-`components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `lib/ipplan.test.ts`.
+frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test.tsx`, `components/sync-now.test.tsx`,
+`components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `components/ip-grid.test.tsx`,
+`lib/ipplan.test.ts`; e2e `flows.spec.ts` (a `/23` draws 512 addresses in two blocks, keyboard moves the tab stop).
 
 **Invariants.**
 
 - Every static IP Janus writes passed `check_assignment` with the current plan.
 - The gateway and the providers' host IPs are never assigned to a device (compaction and planning).
 - Ranges never overlap each other or the quarantine/guest pools.
-
-**Open questions.**
-
-- The Close-gaps preview says "The DHCP provider gets the new reservations at once", but `compact_group` only
-  commits: the provider receives them at the next reconcile (up to `JANUS_RECONCILE_INTERVAL_S`, 300 s).
-- `lib/ipplan.ts` indexes addresses by their last octet, so the IP plan grid assumes a `/24`, while the backend
-  accepts subnets from `/16` to `/30` (F20).
 
 ---
 
@@ -181,7 +187,8 @@ sweep, turned into devices, sightings and security events.
   - `device.ip_mismatch`: an approved device with a static IP seen twice in a row on another in-subnet address that
     is not in the quarantine pool, at most once per device and address per 24 h;
   - sightings are thinned: DHCP always; mDNS/NetBIOS/SSDP when the IP or the announced data changed or 6 h passed;
-    ARP when the IP changed or 10 minutes passed.
+    ARP when the IP changed, the device came back after 10 minutes away, or its last sighting (any source) is
+    10 minutes old (a heartbeat while it stays online, used by the presence timeline, F4).
 - Sightings older than `JANUS_SIGHTING_RETENTION_DAYS` (30) are purged by the worker (F4).
 
 **Configure.** `JANUS_SENTINEL_INTERFACE`, Settings → Network (interface, subnet, gateway, quarantine, sweep).
@@ -216,14 +223,21 @@ sweep, turned into devices, sightings and security events.
   *minus the time inside alert-muting maintenance windows* exceeds the threshold. One alert per outage (an event
   after the current `last_seen` already exists → none).
 - Sightings older than the retention are deleted on every run.
+- Presence timeline: `GET /api/devices/{id}/presence?hours=` (1-168, default 24; `422` outside) returns the
+  periods the device was seen (`presence.py::presence_intervals`): sightings at most 15 minutes apart merge into one
+  period (heartbeat 10 min + sweep slack), the period with the last sighting runs to `last_seen`, a lone sighting
+  is a zero-length period; at most 20 000 sightings are read. The device page shows it as a bar with a period
+  selector and the share of time seen (`components/presence-timeline.tsx`, devices with a MAC only).
 
 **Configure.** Group "Alert when a member is offline for more than N hours"; `JANUS_PRESENCE_*`.
 
-**Entry points.** `worker.py::presence_once`, `check_sentinel`, `track_maintenance`; `presence.py`.
+**Entry points.** `worker.py::presence_once`, `check_sentinel`, `track_maintenance`; `presence.py`;
+`api/devices.py::get_presence`; `components/presence-timeline.tsx`.
 
 **Data.** `devices.online/last_seen`, `events`, settings `sentinel.down_since`, `maintenance.active`.
 
-**Tests.** `test_presence.py`, `test_worker.py` (`sentinel_heartbeat_outage_is_reported_once`,
+**Tests.** `test_presence.py`, `test_api_presence.py`, `test_record.py` (heartbeat), frontend
+`components/presence-timeline.test.tsx`, `test_worker.py` (`sentinel_heartbeat_outage_is_reported_once`,
 `offline_alerts_wait_while_scanner_is_down`, `presence_once_purges_old_sightings`, `maintenance_start_and_end_are_logged`).
 
 **Invariants.** No offline evaluation while the sentinel is down (otherwise every device would "go offline").
@@ -320,7 +334,8 @@ not own, never write a configuration that breaks the provider, and write nothing
   provider's optional `after_sync(db)` hook runs (Pi-hole guest range).
 - Sync mode (`syncmode.py`): `dry-run` (default) or `apply`, stored in setting `sync.mode` (wins over
   `JANUS_SYNC_MODE`); every change logs `sync.mode` with `from`, `to`, `actor`.
-- Worker job `reconcile` (every `JANUS_RECONCILE_INTERVAL_S` = 300 s): resolves the DHCP provider; none → clears an
+- Worker job `reconcile` (every `JANUS_RECONCILE_INTERVAL_S` = 300 s; only plans while a maintenance window with
+  `pause_isolation` runs, F19): resolves the DHCP provider; none → clears an
   open DHCP outage silently; a configuration that cannot be resolved → `infra.down`; then plan (dry-run) or apply.
   A `ProviderError` marks the DHCP role down (`infra.down`, `dhcp.down_since`); success marks it up (`infra.up`).
 - **DHCP identity** (`runtime.record_dhcp_identity`, setting `dhcp.identity` = kind plus URL): when the box holding
@@ -331,8 +346,9 @@ not own, never write a configuration that breaks the provider, and write nothing
   web switch (Settings → Access control → Enforcement) is shown to admins only and, before `apply`, shows the
   counts of `GET /api/sync/plan` and asks for confirmation. Changing the DHCP provider always returns to `dry-run`
   (F8).
-- `GET /api/sync/plan` (404 without provider, 502 when unreachable) and `POST /api/sync/apply` (writes the diff
-  **whatever the mode**: an explicit manual action; no page calls it) and `janus sync [--apply]` expose the engine.
+- `GET /api/sync/plan` (404 without provider, 502 when unreachable) and `POST /api/sync/apply` (writes the diff;
+  `409` unless the sync mode is `apply`, also used by "Sync now", F2) and `janus sync [--apply [--force]]` (`--apply` exits 2 in `dry-run`
+  unless `--force`, the explicit operator override) expose the engine.
 
 **Configure.** `JANUS_SYNC_MODE` (initial), `JANUS_RECONCILE_INTERVAL_S`, `JANUS_RESERVATION_LEASE`.
 
@@ -351,12 +367,11 @@ not own, never write a configuration that breaks the provider, and write nothing
 - Unmanaged entries are never removed; a provider entry Janus cannot interpret has `reservation=None`.
 - Never write two reservations with the same IP or MAC (dnsmasq stops answering DNS on such a config).
 - Remove before add, so a freed IP can be reused in the same run.
-- Nothing is written in `dry-run` by the worker or by approve/block/guest actions.
+- Nothing is written in `dry-run` by the worker, by approve/block/guest actions or by `POST /api/sync/apply`
+  (`409`); only `janus sync --apply --force` overrides it.
 - A new DHCP box is never written to before an admin switches to `apply` again.
 
-**Open question.** The backend does not check the user's role for `POST /api/sync/mode` (any signed-in user can
-call it through the proxy); the admin-only rule lives in the UI. This is documented as intended in
-[configuration.md](configuration.md#other-settings); keep it in mind before adding roles to the API.
+Like every write, `POST /api/sync/mode` and `POST /api/sync/apply` need the admin role (F28).
 
 ---
 
@@ -617,6 +632,8 @@ not count toward inactivity.
   issue; logs `security.risk_muted`/`security.risk_unmuted`.
 - Device page: Risk / Open ports / Risky services stats, ports table with mute buttons, "What to do" advice
   (`components/device-security.ts`), "Scan now".
+- Groups page: when groups exist and none has "Scheduled port scans" on, a notice says that new open ports are found
+  only by "Scan now" (`components/scan-schedule-warning.tsx`; scheduled scans are off by default).
 
 **Configure.** Group "Scheduled port scans" and interval; Settings → Network scan window; `JANUS_SCAN_*`.
 
@@ -627,7 +644,8 @@ not count toward inactivity.
 
 **Tests.** `test_scanner.py`, `test_scanning.py`, `test_nmap.py`, `test_api_services.py`, `test_api_intel.py`
 (`services_open_by_default`, `scan_request`), `test_netconfig.py` (`scanner_uses_the_overridden_subnet`,
-`scan_request_refuses_hosts_outside_the_overridden_subnet`); frontend `components/device-security.test.ts`.
+`scan_request_refuses_hosts_outside_the_overridden_subnet`); frontend `components/device-security.test.ts`,
+`components/scan-schedule-warning.test.tsx`.
 
 **Invariants.** Never scan outside the subnet. Never run nmap with raw-socket options (the scanner has no
 `NET_RAW`). The first scan of a device is a baseline: no `security.new_port` for it.
@@ -688,21 +706,25 @@ restart).
 **Behaviour.** `events.py::record_event` adds a row (`type`, `mac`, `payload`, `ts`) in the caller's transaction.
 `GET /api/events?type=&mac=&before_id=&limit=` (1-500, default 50; an invalid MAC returns `[]`) pages by id.
 `/events` filters by type and MAC (clicking an event's MAC filters to that device) and loads older pages by id; `lib/events.ts` turns each
-type into a sentence. Event types in use: `device.new|approved|blocked|updated|deleted|offline|ip_mismatch|private_mac|gateway`,
+type into a sentence (a field missing from an old or partial payload shows as "—", never "undefined"). The list of types has one source, `backend/app/event_types.py`: `record_event` refuses any
+other type, and the filter's `EVENT_TYPES` is the generated `frontend/lib/event-types.generated.ts`
+(`python -m app.event_types`). Event types in use: `device.new|approved|blocked|updated|deleted|offline|ip_mismatch|private_mac|gateway`,
 `ip.conflict`, `infra.down|up`, `sync.applied|failed|mode`, `security.new_port|risky_service|risk_muted|risk_unmuted`,
 `scan.completed|failed`, `maintenance.start|end`, `notify.test|failed`, `import.csv`, `group.compacted`,
 `settings.network|channels|providers`, `guest.added|expired|removed`.
 
-**Entry points.** `events.py`, `api/events.py`; page `/events`; `components/event-list.tsx`,
+**Entry points.** `events.py`, `event_types.py`, `api/events.py`; page `/events`; `lib/event-types.generated.ts`; `components/event-list.tsx`,
 `components/event-tone.ts`, `lib/events.ts`.
 
-**Tests.** `test_api_events.py`, `test_models.py`; frontend `lib/events.test.ts`, `components/event-tone.test.ts`.
+**Tests.** `test_api_events.py`, `test_models.py`, `test_event_types.py`; frontend `lib/events.test.ts`,
+`components/event-tone.test.ts`.
 
 **Invariants.** Events are append-only (nothing deletes them). Secrets never go into payloads (`settings.channels`
 lists field names only).
 
-**Open question.** The type filter of `/events` (`EVENT_TYPES`) lacks `sync.mode`, `group.compacted` and the
-`settings.*` types, which therefore cannot be selected (they still show, described by their raw type).
+**Drift guards.** `test_event_types.py` fails when the generated file differs from the backend list, when a
+literal type passed to `record_event` is not in it, or when the notification catalogue has a type outside it;
+`lib/events.test.ts` fails when a type has no sentence.
 
 ---
 
@@ -725,20 +747,24 @@ muting, debouncing and retries.
   - the first run sets the cursor at the newest event (no backlog flood); events younger than 30 s wait (settle);
   - channels = catalogue known, notifications on, not suppressed by schedule, channel ready and enabled, rule on.
     `notify.test` goes to its one channel when ready, even when notifications are off;
-  - quiet hours / maintenance: `infra.down`, `infra.up` and `device.offline` are *deferred* and sent when the window
-    ends if still relevant (still down / still offline with the same `last_seen`); every other suppressed event is
-    dropped;
+  - quiet hours / maintenance: every event they suppress is *deferred* and sent when the window ends;
+    `infra.down`, `infra.up` and `device.offline` only if still relevant (still down / still offline with the same
+    `last_seen`), the others always (at most 200 pending entries are kept);
   - `infra.up` is sent only if the matching `infra.down` was delivered (`notify.down_delivered`);
   - debounce: one notification per `type:subject` per hour (Redis db 3, `RedisDebouncer`; `notify.test` exempt);
   - delivery: permanent failures (4xx except 408/429, SMTP auth/refused) are not retried; transient ones are retried
     on the next rounds up to 5 attempts (pending entries kept in `notify.pending`, at most 200); errors become
-    `notify.failed`.
+    `notify.failed`;
+  - delivery status (`notify/delivery.py`, setting `notify.delivery`): per channel the time of the last delivery and
+    of the last final failure (permanent, or transient after the last retry) with its error (max 300 chars).
 - Rendering (`notify/render.py`): one title/body/link per type, local time, names the provider and service
   (`dhcp`/`dns`/legacy `pihole`), `device.new` wording depends on whether quarantine is active (`apply`).
-- API: `GET /api/notifications` (settings + rules with effective/default priority), `PUT /settings`, `PUT /rules`
+- API: `GET /api/notifications` (settings + rules with effective/default priority + `delivery` per channel), `PUT /settings`, `PUT /rules`
   (unknown type → 422; priority equal to the default drops the override), `POST /test/{channel}` (404 unknown,
   409 not configured).
-- Page `/notifications` (listed only when a channel is ready): global switch, per-channel cards with "Send test",
+- Page `/notifications` (listed only when a channel is ready): global switch, per-channel cards with "Send test" and
+  the delivery status ("Last delivered", "Last failure" with the error, red while the last outcome is a failure;
+  `components/channel-delivery.tsx`),
   rules table (columns only for ready channels, priority column only with Gotify), quiet hours.
 
 **Configure.** Settings → Integrations (F18); `/notifications`; `REDIS_PASSWORD` for debouncing.
@@ -747,11 +773,12 @@ muting, debouncing and retries.
 (`rules-table.tsx`).
 
 **Data.** `events` (outbox), `notification_rules`, settings `notify.cursor`, `notify.pending`,
-`notify.down_delivered`, `notify.settings`, `notify.priorities`.
+`notify.down_delivered`, `notify.delivery`, `notify.settings`, `notify.priorities`.
 
 **Tests.** `test_dispatcher.py`, `test_notify_policy.py`, `test_notify_render.py`, `test_notify_channels.py`,
 `test_api_notifications.py`, `test_worker.py` (`dispatch_once_delivers`), `test_migrations.py`
-(`migration_seeds_default_window_and_rules`); frontend `app/(app)/notifications/rules.test.tsx`, `lib/nav.test.ts`.
+(`migration_seeds_default_window_and_rules`); frontend `app/(app)/notifications/rules.test.tsx`, `lib/nav.test.ts`,
+`components/channel-delivery.test.tsx`.
 
 **Invariants.**
 
@@ -760,8 +787,6 @@ muting, debouncing and retries.
 - New catalogue entries need seeded rules (migration) or they read as "off" in the dispatcher (`rules.get(..., False)`)
   while the API shows the catalogue default.
 
-**Open question.** [operations.md](operations.md#notifications) says "quiet hours defer non-urgent messages"; in the
-code only the three deferrable types are deferred and other suppressed events are dropped.
 
 ---
 
@@ -796,7 +821,10 @@ scheduled scans.
 **Behaviour.** `maintenance_windows`: name, start (local `HH:MM`), duration 1-720 min, day mask (Monday = bit 0,
 1-127), enabled, `mute_alerts`, `pause_isolation`. `maintenance.py::Window.occurrences` computes openings in UTC:
 start in local wall-clock time, duration in real time (DST-safe, a start in the skipped hour opens once).
-`alerts_muted`/`muted_seconds` feed F4 and F17; any enabled active window pauses scheduled scans (F13); the worker
+`alerts_muted`/`muted_seconds` feed F4 and F17; any enabled active window pauses scheduled scans (F13);
+`pause_isolation` ("Pause enforcement (no DHCP provider writes) while the gateway reboots",
+`maintenance.enforcement_paused`) makes the worker's reconcile only plan and leaves expired guests on the provider
+until the first reconcile after the window, so no access rule is half-written while the network restarts; the worker
 logs `maintenance.start`/`.end`. Migration 0002 seeds "Router & modem daily reboot" (05:00, 15 min, every day). CRUD
 at `/api/maintenance-windows`; Settings → Maintenance windows (name, start, duration, repeat presets or custom days,
 the two flags, next run); the sidebar shows whether a window is active.
@@ -804,12 +832,12 @@ the two flags, next run); the sidebar shows whether a window is active.
 **Entry points.** `maintenance.py`, `api/maintenance.py`, `worker.py::track_maintenance`; Settings page;
 `components/settings-schedule.ts`, `lib/days.ts`.
 
-**Tests.** `test_maintenance.py`, `test_api_maintenance.py`, `test_worker.py`; frontend
+**Tests.** `test_maintenance.py`, `test_api_maintenance.py`, `test_worker.py`
+(`reconcile_only_plans_while_a_window_pauses_enforcement`); frontend
 `components/settings-schedule.test.ts`, `lib/days.test.ts`.
 
-**Open question.** `pause_isolation` is stored and editable ("Pause ARP isolation while the gateway reboots") but
-nothing reads it: ARP isolation is shown as "Planned" in Settings → Access control. Scans pause in every active
-window regardless of the flags.
+**Open question.** Scans pause in every active window regardless of the flags. ARP isolation is still "Planned"
+in Settings → Access control; when it is built, `pause_isolation` should pause it too.
 
 ---
 
@@ -849,16 +877,24 @@ overrides, secrets are encrypted at rest and never leave the API.
 
 **Behaviour.** `settingsstore.py::OverlayStore(key, fields)`: `load` (env defaults + decoded overrides), `view`
 (secrets as booleans), `sources` (`env`/`custom`), `update` (unknown fields refused; `None` drops an override; a
-value equal to the default drops it; validators run on non-empty values; secrets sealed). `secretbox.py`: Fernet
-with a key derived by HKDF-SHA256 (`info=janus-settings-v1`) from `JANUS_SECRET_KEY` or, when unset,
-`JANUS_INTERNAL_TOKEN`; sealed values carry the `fernet:` prefix; a value that cannot be decrypted (key rotated)
-reads as unset. Used by `notify.gotify`, `notify.email`, `guests.settings`; `providers.config` and `auth.config`
+value equal to the default drops it; validators run on non-empty values; secrets sealed). Secrets follow their
+destination (`StoreField(destination=True)`, `ProviderSpec.destination_fields`, OIDC `discovery_url`): changing it
+drops the saved secret unless a new one comes in the same save, and an env secret is never paired with a destination
+other than the env one ([configuration.md](configuration.md#secrets-follow-their-destination)). `secretbox.py`: Fernet
+with a key derived by HKDF-SHA256 (`info=janus-settings-v1`) from `JANUS_SECRET_KEY`; values sealed before it with
+the `JANUS_INTERNAL_TOKEN` key still open (MultiFernet, legacy key second) until `reseal_all` / `janus reseal`
+re-encrypts them (run at every `janus` start); sealed values carry the `fernet:` prefix; a value that cannot be
+decrypted (key rotated) reads as unset. Used by `notify.gotify`, `notify.email`, `guests.settings`; `providers.config` and `auth.config`
 follow the same rules with their own code.
 
-**Tests.** `test_settingsstore.py`, `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`),
-`test_authconfig.py`.
+**Tests.** `test_settingsstore.py`, `test_secretbox.py` (legacy key, `reseal_*`, `cli_reseal`), `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`,
+`changing_the_url_clears_the_saved_secret`, `env_secret_is_not_sent_to_a_custom_url*`), `test_authconfig.py`
+(`env_secret_is_never_sent_to_another_issuer`, `changing_the_discovery_url_clears_the_saved_secret`),
+`test_notify_config.py` (`changing_the_gotify_url_clears_the_saved_token`, `env_smtp_password_is_not_sent_to_another_host`,
+`changing_the_smtp_port_or_security_clears_the_saved_password`).
 
-**Invariants.** Never store a secret unsealed; never return a secret value; rotating the key orphans stored secrets
+**Invariants.** Never store a secret unsealed; never return a secret value; never send a secret to a destination
+other than the one it was entered for; rotating the key orphans stored secrets
 (documented in [configuration.md](configuration.md#secret-key)).
 
 ---
@@ -895,9 +931,11 @@ infrastructure (groups with icon `wifi`, `router`, `server`) and devices reached
 (up to depth 6) in tiers, members in group boxes (pending in a "Quarantine"/"Pending" box), dashed Wi-Fi bus.
 Blocked devices are not drawn; guests are not in the device list. Drag to move, "Save layout", "Auto layout", draw
 an uplink from a node's bottom edge, click a line to remove it, double-click a node to open it, "Export PNG",
-show/hide IPs; saved positions are used only when their layout version matches.
+show/hide IPs; saved positions are used only when their layout version matches. `app/(app)/map/page.tsx` loads
+the view (`map-view.tsx`) with `next/dynamic`, so `@xyflow/react` is fetched only on `/map`; `html-to-image` is
+imported on the first "Export PNG".
 
-**Entry points.** `api/map.py`; page `/map`; `lib/map-layout.ts`.
+**Entry points.** `api/map.py`; page `/map` (`map-view.tsx`); `lib/map-layout.ts`.
 
 **Data.** `devices.map_x/map_y`, `links`, setting `map.layout_version`.
 
@@ -922,12 +960,17 @@ meaning, so stale positions are ignored.
 - `GET /api/devices/export.xlsx?group_id=&access=`: the device list as an Excel sheet (`export.py`, local times,
   bold header, filters, frozen header), filename `janus-devices-<date>.xlsx`; "Download Excel" on `/devices`.
 - IP plan CSV (F2) and map PNG (F23) are generated in the browser.
+- Formula injection: names, vendors and hostnames are chosen by LAN devices. A value starting with `= + - @`, tab
+  or CR is written as a text cell with Excel's quote prefix (`export.py::is_formula_like`) and, in the CSV, with a
+  leading `'` (`ip-plan-export.ts::csvField`), which also quotes any value with a CR so it cannot open a new row.
 
 **Tests.** `test_importer.py` (fixture `tests/fixtures/sample.csv`), `test_api_devices.py`
-(`export_devices_as_excel`); frontend `components/ip-plan-export.test.ts`.
+(`export_devices_as_excel`), `test_export.py` (`formula_like_values_are_written_as_text`); frontend
+`components/ip-plan-export.test.ts` (`csvField`).
 
-**Open question.** The Excel `Access` column has no label for `guest` (raw value is written); guests only appear
-with `access=guest`.
+**Invariant.** No exported cell is ever a formula.
+
+Guests only appear with `access=guest`; every access value has a label in the `Access` column.
 
 ---
 
@@ -978,7 +1021,9 @@ roles are managed in the app.
 - better-auth (`frontend/lib/auth/server.ts`) with the `username`, `admin` (default role `user`) and
   `genericOAuth` plugins, tables in the Postgres schema `auth` (created by `scripts/migrate-auth.mjs` at container
   start, together with the optional `JANUS_ADMIN_USERNAME`/`JANUS_ADMIN_PASSWORD` admin when no user exists).
-  Sessions last 12 h (refreshed hourly); sign-up is disabled; account linking is disabled (an IdP account never
+  Sessions last 12 h (refreshed hourly); sign-up is disabled; sign-in is rate limited per client IP (better-auth
+  default 3 per 10 s), the IP resolved from `X-Forwarded-For` walking right to left past the trusted proxies
+  (`lib/auth/ip.ts`, `AUTH_TRUSTED_PROXIES`), so one client cannot lock everybody out; account linking is disabled (an IdP account never
   attaches to a local user). Users carry `source` (`local` or `oidc`, default `oidc`).
 - First run: while no user exists every page (login included) redirects to `/setup` (`lib/auth/session-guard.ts`),
   which creates a local admin (username `[a-z0-9_.]{3,30}`, password ≥ 12, e-mail `<username>@local.invalid`) and
@@ -987,7 +1032,8 @@ roles are managed in the app.
 - OIDC providers and the allowlist come from the backend (`authconfig.py`, setting `auth.config`; env provider id
   `authentik` from `AUTH_AUTHENTIK_*`/`JANUS_OIDC_*`): ids `[a-z0-9-]{2,32}`, discovery `https` (or `http` to a
   private IP), scopes must include `openid`, secrets sealed, a provider identical to the env one is not stored, the
-  env secret applies to a stored twin with the same client id. `GET /api/internal/auth-config` gives the Next.js
+  env secret applies to a stored twin with the same client id and discovery URL (changing a stored provider's
+  discovery URL clears its saved secret). `GET /api/internal/auth-config` gives the Next.js
   server the enabled providers with a secret, the allowlist and a version hash; the frontend caches it 15 s and
   keeps the last good copy (or an offline config with no providers) when the backend is down.
 - Discovery of every provider is probed with a 3 s timeout; a failing provider is left out of the better-auth
@@ -1001,8 +1047,10 @@ roles are managed in the app.
   yourself, not the last admin) and OIDC providers/allowlist (one Save, callback URL shown); local users change
   their own password (other sessions revoked).
 - Login page: username/password always, one button per configured provider (enabled, with a secret), safe
-  `callbackUrl` (same-origin relative paths only), readable errors (`AccessDenied`). The button of a provider left
-  out after a failed discovery probe still shows and answers "<name> is not reachable right now".
+  `callbackUrl` (same-origin relative paths only), readable errors (`AccessDenied`). A provider left out after a
+  failed discovery probe has no button on the login and setup pages (`server.ts::offeredProviders`) until it
+  answers again; a button whose IdP stops answering after the page loaded reports "<name> is not reachable right
+  now".
 
 **Configure.** `AUTH_SECRET`, `AUTH_URL` (from `JANUS_HOST`), `AUTH_DATABASE_URL`, `AUTH_AUTHENTIK_*`,
 `JANUS_OIDC_*`, `JANUS_ALLOWED_EMAILS`, `JANUS_ADMIN_*`; Settings → Sign-in & users.
@@ -1012,13 +1060,10 @@ roles are managed in the app.
 `app/(app)/settings/sections/sign-in.tsx`, `scripts/migrate-auth.mjs`; backend `authconfig.py`,
 `api/authconfig.py`, `api/internal.py`.
 
-**Tests.** Backend `test_authconfig.py`; frontend `lib/auth/*.test.ts` (gate, last-admin, server, config,
+**Tests.** Backend `test_authconfig.py`; frontend `lib/auth/*.test.ts` (gate, last-admin, server, config, ip, roles,
 discovery, has-users, session-guard, callback-url), `app/login/login-form.test.tsx`, `app/setup/*.test.ts*`,
 `app/(app)/settings/sections/sign-in.test.tsx`.
 
-**Open question.** [configuration.md](configuration.md#sign-in--users) says an unreachable provider "is left out
-of the login page"; in the code it is left out of better-auth, while the login and setup pages still list its button
-(which then reports it unreachable, see `app/setup/page.test.tsx`).
 
 **Invariants.**
 
@@ -1039,20 +1084,33 @@ depends on `security.py::require_internal`: `503` while `JANUS_INTERNAL_TOKEN` i
 → `lib/proxy.ts::forward`: `401` when not signed in (allowlist included), `403` for cross-site writes
 (`Sec-Fetch-Site`/`Origin` vs the app origin and `AUTH_URL`), `404` for `/api/internal/*` (judged on the raw and
 the resolved path) or a path escaping `/api/`, `400` on malformed encoding, `413` for bodies over 1 MB; it forwards
-only `content-type`/`accept` and returns only `content-type`, `cache-control`, `content-disposition`. Validation
+only `content-type`/`accept` plus `x-janus-user-id`/`x-janus-role` taken from the session (browser values are
+dropped) and returns only `content-type`, `cache-control`, `content-disposition`. Roles: every router also depends
+on `security.py::require_admin_for_writes`: `POST`/`PUT`/`PATCH`/`DELETE` need the `admin` role (better-auth's
+comma-separated list), anything else (`user`, no role) gets `403` "your account is read-only"; reads are open to
+every signed-in user. Non-admin users see a read-only notice on every page (`components/read-only-notice.tsx`).
+Content-Security-Policy (`lib/csp.ts`, set by `proxy.ts` on every page, `/login` included): a fresh nonce per
+request, `script-src 'self' 'nonce-…' 'strict-dynamic'` (Next.js puts the nonce on its scripts, `app/layout.tsx` on
+the theme script; lazily imported chunks load through `'strict-dynamic'`), `style-src 'self' 'unsafe-inline'`,
+`img-src 'self' data: blob:`, `font-src`/`connect-src 'self'`, `worker-src 'self' blob:`, `object-src 'none'`,
+`base-uri 'self'` (html-to-image needs a same-origin `<base>`), `form-action 'self'`, `frame-ancestors 'none'`; no
+`'unsafe-eval'` outside `next dev`, no CDN. Reading the nonce makes every page dynamically rendered. New front-end
+code (e.g. a 3D view) must ship its scripts, textures and models from the bundle: no CDN, no `eval`. Validation
 errors are returned as `{detail: [{loc, msg, type}]}` (`main.py`). `next.config.ts` sets security headers
 (`nosniff`, `DENY` framing, HSTS, same-origin referrer, permissions policy). `frontend/proxy.ts` (Next.js
 middleware) redirects unsigned pages to `/login?callbackUrl=` and answers `401` JSON for API calls.
 
 **Entry points.** `security.py`, `main.py`, `api/internal.py`; `app/api/[...path]/route.ts`, `lib/proxy.ts`,
-`lib/backend.ts`, `proxy.ts`, `next.config.ts`.
+`lib/backend.ts`, `lib/auth/roles.ts`, `lib/csp.ts`, `components/read-only-notice.tsx`, `proxy.ts`, `next.config.ts`.
 
-**Tests.** `test_security.py`, `test_api_groups.py` (`requires_internal_token`, `closed_when_token_not_configured`),
+**Tests.** `test_security.py` (`every_write_route_refuses_the_user_role`, role parsing), `test_api_groups.py` (`requires_internal_token`, `closed_when_token_not_configured`),
 `test_api_features.py` (`features_require_the_internal_token`), `test_api_providers.py`
-(`provider_routes_require_the_internal_token`); frontend `lib/proxy.test.ts`, `lib/auth/session-guard.test.ts`.
+(`provider_routes_require_the_internal_token`); frontend `lib/proxy.test.ts`, `lib/auth/session-guard.test.ts`,
+`lib/auth/roles.test.ts`, `lib/csp.test.ts`; e2e `security.spec.ts` (read-only user gets `403` and the notice; CSP
+header with a fresh nonce and no violation on every page, theme script, map PNG export, login).
 
 **Invariants.** New routers are included with `dependencies=protected` in `main.py`. The browser never reaches
-`/api/internal/*`. No role check exists in the API (see F7).
+`/api/internal/*`. Every write needs the admin role, checked after the token (an outsider always gets `401`).
 
 ---
 
@@ -1060,7 +1118,7 @@ middleware) redirects unsigned pages to `/login?callbackUrl=` and answers `401` 
 
 **Purpose.** Operator commands inside the `janus` container: `docker exec -it janus python -m app.cli <command>`.
 
-**Behaviour** (`cli.py`): core commands `import-csv`, `sync [--apply]`, `sync-mode apply|dry-run`; provider
+**Behaviour** (`cli.py`): core commands `import-csv`, `reseal [--quiet]`, `sync [--apply [--force]]`, `sync-mode apply|dry-run`; provider
 commands registered by each spec's `cli` hook (Pi-hole: `preflight`, `backup`, `cutover`, `rollback`). Exit codes:
 0 ok, 1 provider error / preflight not ready, 2 configuration refusal. Details in
 [operations.md](operations.md#cli).
@@ -1077,19 +1135,34 @@ commands registered by each spec's `cli` hook (Pi-hole: `preflight`, `backup`, `
 **Purpose.** A consistent, live web app on desktop and mobile.
 
 **Behaviour.** `app/(app)/layout.tsx` requires an allowed session (else `/login?error=AccessDenied`) and renders
-`components/shell.tsx` (sidebar with counters for devices, pending, guests; provider pill "<label> DHCP · active" /
+`components/shell.tsx` (sidebar with counters for devices, pending, guests from `GET /api/counts`
+(`{"devices", "pending", "guests"}`, one `GROUP BY` query, refreshed every 15 s; `devices` excludes pending and
+guests); provider pill "<label> DHCP · active" /
 "dry-run" / "unreachable" / "DNS down"; next ARP sweep countdown; maintenance status; sign-out; mobile menu).
 `lib/use-resource.ts` reloads on an interval, on window focus, when the tab becomes visible and after every
 successful write (`janus:changed` event from `lib/api.ts`); a `401` sends the browser to the login page. Times are
 formatted in the configured zone and format (`lib/format.ts`). Theme: system/light/dark, stored in `localStorage`
-(`janus.theme`), applied before paint by an inline script. Overview has a `/` keyboard shortcut for search.
+(`janus.theme`), applied before paint by an inline script (it carries the CSP nonce, F28). Pages render on the
+server without errors: client components use `lib/auth/client.ts` (better-auth's vanilla client plus a session
+hook on the app's React; `better-auth/react` would load a second React through `serverExternalPackages` and fail
+SSR) and keep their first render identical on server and client (theme choice, time-zone list read after mount;
+clock-relative texts such as "next in 40 s" may differ and use `suppressHydrationWarning`). Overview has a `/`
+keyboard shortcut for search.
 
-**Entry points.** `app/layout.tsx`, `app/(app)/layout.tsx`, `components/shell.tsx`, `components/sidebar.tsx`,
+Performance and accessibility: the layout reads `/api/settings` and `/api/features` on the server
+(`lib/server-data.ts::serverGet`, 3 s timeout, failures fall back to the client fetch) and passes them to the
+providers as `initial` data, so the sidebar paints complete; Overview reads `/api/devices` and `/api/groups` the
+same way (`app/(app)/page.tsx` → `overview.tsx`) and keeps a fixed-height placeholder only when that read fails.
+Lighthouse on Overview: mobile 98 / CLS 0, desktop 100 / CLS 0.001 (was 71 / 0.278 and 93 / 0.166). A "Skip to
+content" link is the first Tab stop (`#content` on `<main>`); `--faint` is `#5c6368` in light mode (at least
+4.5:1 on every light surface); touch targets are at least 24x24 px; axe WCAG 2.1 AA reports nothing on any page.
+
+**Entry points.** `api/counts.py`, `app/layout.tsx`, `app/(app)/layout.tsx`, `lib/server-data.ts`, `components/shell.tsx`, `components/sidebar.tsx`,
 `components/ui.tsx`, `components/theme-toggle.tsx`, `lib/api.ts`, `lib/use-resource.ts`, `lib/use-now.ts`,
 `lib/theme.ts`, `lib/settings-context.tsx`, `app/globals.css`, `app/icon.svg`, `public/robots.txt`.
 
 **Tests.** Frontend `lib/api.test.ts`, `lib/use-now.test.ts`, `components/theme-toggle.test.tsx`,
-`lib/format.test.ts`. The sidebar has no dedicated test.
+`lib/format.test.ts`; backend `tests/test_api_counts.py`. The sidebar has no dedicated test.
 
 ---
 
@@ -1102,7 +1175,11 @@ formatted in the configured zone and format (`lib/format.ts`). Theme: system/lig
 rolled-back transaction. `test_repo_hygiene.py` fails when a tracked file contains a MAC outside the documentation
 ranges `00:00:5E:00:53:xx` / `02:00:5E:00:53:xx`. `test_migrations.py` checks that migrations match the models.
 
-**Tests.** `test_no_network.py`, `test_repo_hygiene.py`, `test_migrations.py`.
+**Tests.** `test_no_network.py`, `test_repo_hygiene.py`, `test_migrations.py`. End-to-end: `frontend/e2e/` (Playwright, see AGENTS.md) drives every page and the main flows on desktop,
+tablet and mobile viewports against a local instance without a network provider. `pages.spec.ts` fails on any
+horizontal overflow and on any touch target under 24x24 px (a control inside a `<label>` is measured by its label);
+`a11y.spec.ts` runs axe (`@axe-core/playwright`, pinned) with the WCAG 2.1 A/AA tags on every page in both themes
+and checks the skip link.
 
 ---
 
@@ -1145,6 +1222,7 @@ Every module of `backend/app/` and every route or page of `frontend/app/` maps t
 | `api/devices.py` | F1, F24 (Excel) |
 | `api/events.py` | F16 |
 | `api/features.py` | F22 |
+| `api/counts.py` | F30 |
 | `api/groups.py` | F2 |
 | `api/guests.py` | F11 |
 | `api/health.py` | F26 |

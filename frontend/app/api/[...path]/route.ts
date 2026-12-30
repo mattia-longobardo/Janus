@@ -9,7 +9,8 @@ async function handle(req: Request, context: { params: Promise<{ path: string[] 
   const session = await getAllowedSession(req.headers);
   const { path } = await context.params;
   const allowedOrigins = [new URL(req.url).origin, process.env.AUTH_URL].filter((value): value is string => Boolean(value));
-  return forward(req, path, { signedIn: Boolean(session), backend: BACKEND_URL, allowedOrigins });
+  const caller = session ? { id: session.user.id, role: session.user.role } : null;
+  return forward(req, path, { caller, backend: BACKEND_URL, allowedOrigins });
 }
 
 export { handle as DELETE, handle as GET, handle as PATCH, handle as POST, handle as PUT };

@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 
 import { ProviderButtons } from "@/app/login/login-form";
 import { SetupForm } from "@/app/setup/setup-form";
-import { fetchAuthConfig } from "@/lib/auth/config";
+import { offeredProviders } from "@/lib/auth/server";
 
 export const metadata: Metadata = { title: "Set up Janus" };
 
 export default async function SetupPage() {
-  // Offline, fetchAuthConfig yields no providers: only the local-admin form is offered.
-  const providers = (await fetchAuthConfig()).providers.map(({ id, name }) => ({ id, name }));
+  // Offline, or with an unreachable IdP, no button: only the local-admin form is offered.
+  const providers = await offeredProviders();
   return (
     <main className="flex min-h-dvh items-center justify-center px-4">
       <div className="flex w-full max-w-sm flex-col gap-6 rounded-2xl border border-line bg-card p-8">

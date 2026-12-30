@@ -16,7 +16,7 @@ from app.enforcement.sync import apply_sync, plan_sync
 from app.events import record_event
 from app.general import current_tz
 from app.intel.identity import identity_once
-from app.maintenance import Window, active_windows, load_windows
+from app.maintenance import Window, active_windows, enforcement_paused, load_windows
 from app.metrics import start_metrics_server
 from app.models import Setting
 from app.netconfig import load_netconfig
@@ -70,9 +70,11 @@ def reconcile_once(
     factory_for: Callable[[Session], DhcpRef | None],
     *,
     apply: bool | None = None,
+    now: datetime | None = None,
 ) -> ReservationDiff | None:
     """Bring the DHCP provider's reservations in line with Janus. Without a provider that takes reservations there
-    is nothing to do, and an outage left open from before is dropped silently."""
+    is nothing to do, and an outage left open from before is dropped silently. During a maintenance window with
+    `pause_isolation` it only plans."""
     with session_factory() as db:
         try:
             dhcp = factory_for(db)
@@ -95,6 +97,9 @@ def reconcile_once(
             apply = False
         if apply is None:
             apply = load_sync_mode(db) == "apply"
+        if apply and enforcement_paused(load_windows(db), now or datetime.now(UTC), current_tz(db)):
+            log.info("maintenance window: enforcement paused, reconcile only plans")
+            apply = False
         try:
             with factory() as store:
                 diff = apply_sync(db, store, kind, policies) if apply else plan_sync(db, store, kind, policies)
@@ -125,6 +130,8 @@ def guests_once(session_factory: SessionFactory, factory_for: Callable[[Session]
             dhcp = factory_for(db)
             if dhcp is None or load_sync_mode(db) != "apply":
                 return len(removed)
+            if enforcement_paused(load_windows(db), now or datetime.now(UTC), current_tz(db)):
+                return len(removed)   # maintenance: the first reconcile after the window drops them
             kind, policies, factory = dhcp
             with factory() as store:
                 apply_sync(db, store, kind, policies)

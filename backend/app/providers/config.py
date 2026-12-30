@@ -89,6 +89,24 @@ def _decode(spec: ProviderSpec, overrides: dict[str, Any]) -> dict[str, Any]:
             else value for name, value in overrides.items()}
 
 
+def _same_destination(a: Any, b: Any) -> bool:
+    return str(a or "").strip().rstrip("/").lower() == str(b or "").strip().rstrip("/").lower()
+
+
+def _moved(spec: ProviderSpec, before: dict[str, Any], after: dict[str, Any]) -> bool:
+    return any(not _same_destination(before.get(name), after.get(name)) for name in spec.destination_fields)
+
+
+def _effective(spec: ProviderSpec, defaults: dict[str, Any], plain: dict[str, Any]) -> dict[str, Any]:
+    """Defaults plus overrides, except that an env secret is never paired with a destination other than the env one."""
+    values = {**defaults, **plain}
+    if _moved(spec, defaults, values):
+        for name in spec.secret_fields:
+            if name not in plain:
+                values[name] = ""
+    return values
+
+
 def _build(role: Role, entry: dict[str, Any]) -> RoleConfig | None:
     kind = entry.get("kind")
     try:
@@ -102,7 +120,7 @@ def _build(role: Role, entry: dict[str, Any]) -> RoleConfig | None:
     overrides = _overrides(entry)
     defaults = spec.env_defaults()
     try:
-        config = spec.config_model(**{**defaults, **_decode(spec, overrides)})
+        config = spec.config_model(**_effective(spec, defaults, _decode(spec, overrides)))
         source: Literal["env", "custom"] = "custom" if overrides or kind != env_kind(role) else "env"
     except ValidationError:
         log.exception("saved %s config for the %s role is invalid; using the env defaults", kind, role)
@@ -169,21 +187,28 @@ def _merge(spec: ProviderSpec, overrides: dict[str, Any], patch: dict[str, Any])
     if unknown:
         raise ConfigError(f"unknown fields: {', '.join(sorted(unknown))}")
     plain = _decode(spec, overrides)
+    defaults = spec.env_defaults()
+    before = _effective(spec, defaults, plain)
     for name, value in patch.items():
         if value is None:
-            if name not in spec.secret_fields:   # a missing secret keeps the saved one
+            if name not in spec.secret_fields:   # a missing secret keeps the saved one...
                 plain.pop(name, None)
             continue
         plain[name] = value
-    defaults = spec.env_defaults()
+    if _moved(spec, before, {**defaults, **plain}):
+        # ...unless the destination changed: the saved secret belongs to the old one and must be entered again.
+        for name in spec.secret_fields:
+            if patch.get(name) is None:
+                plain.pop(name, None)
     try:
-        values = spec.config_model(**{**defaults, **plain}).model_dump(mode="json")
+        values = spec.config_model(**_effective(spec, defaults, plain)).model_dump(mode="json")
     except ValidationError as exc:
         raise ConfigError(_describe(exc)) from exc
     stored: dict[str, Any] = {}
+    moved_from_env = _moved(spec, defaults, values)
     for name in plain:
-        if values[name] == defaults.get(name):
-            continue   # same as env: follow env again
+        if values[name] == defaults.get(name) and not (moved_from_env and name in spec.secret_fields):
+            continue   # same as env: follow env again (a secret only while the destination is the env one)
         if name in spec.secret_fields and values[name]:
             kept = name in overrides and patch.get(name) is None
             stored[name] = overrides[name] if kept else secretbox.seal(values[name])

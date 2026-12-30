@@ -45,6 +45,7 @@ Follow skill `coding-hygiene` and the "Coding hygiene" section of `/home/mattia/
     docs/                    documentation, runbook, diagrams (docs/diagrams/*.json are the Archify sources)
     scripts/test.sh          backend test runner
     Dockerfile, entrypoint.sh, docker-compose.yml   one image, four roles (api, worker, sentinel, scanner)
+    backend/requirements*.lock, .github/dependabot.yml  pinned (hashed) dependencies and update proposals
 
 ## Run, test, lint
 
@@ -53,12 +54,13 @@ All commands from the repository root unless stated. Never print or commit the v
 | What | Command | Notes |
 |---|---|---|
 | Make targets | `make lint`, `make test`, `make ci`, `make deploy` (`make help`) | `make ci` (local, no GitHub Actions): install, lint, then the tests against a throwaway `pgvector/pgvector:pg18` on `localhost:5432` |
-| Backend tests | `scripts/test.sh` | Python 3.12 via `uv`, `requirements-dev.txt`. Needs a PostgreSQL reachable at `localhost:5432` with a `janus_test` database for the `janus` role; the script reads `DB_JANUS_PASSWORD` from `.env`, or set `JANUS_TEST_DATABASE_URL`. The suite drops and recreates the `public` schema of that test database. Pass pytest args: `scripts/test.sh tests/test_enforcement.py -q`, `scripts/test.sh tests/providers` |
-| Backend lint | `cd backend && uv run --no-project --python 3.12 --with-requirements requirements-dev.txt ruff check .` | ruff rules `E,F,I,B,UP`, line length 130 (`backend/pyproject.toml`); `--fix` sorts imports |
+| Backend tests | `scripts/test.sh` | Python 3.12 via `uv`, `requirements-dev.lock`. Needs a PostgreSQL reachable at `localhost:5432` with a `janus_test` database for the `janus` role; the script reads `DB_JANUS_PASSWORD` from `.env`, or set `JANUS_TEST_DATABASE_URL`. The suite drops and recreates the `public` schema of that test database. Pass pytest args: `scripts/test.sh tests/test_enforcement.py -q`, `scripts/test.sh tests/providers` |
+| Backend lint | `cd backend && uv run --no-project --python 3.12 --with-requirements requirements-dev.lock ruff check .` | ruff rules `E,F,I,B,UP`, line length 130 (`backend/pyproject.toml`); `--fix` sorts imports |
 | Frontend install | `cd frontend && npm ci` | Node 26 |
 | Frontend tests | `cd frontend && npm test` | vitest + Testing Library, jsdom |
 | Frontend type check | `cd frontend && npx tsc --noEmit` | there is no ESLint config: the type check is the lint |
 | Frontend build | `cd frontend && npm run build` | Next.js standalone output |
+| End-to-end (Playwright) | `cd frontend && npm run build && JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e` | starts a throwaway app (API :18000, web :13000, no network provider) on a database it **wipes** (use `janus_test`), seeds it through the importer and the sentinel recorder; 5 viewports (1440, 1280, 768, 390, 360); checks overflow, 24 px touch targets and axe WCAG 2.1 AA on every page; no `test.fail()` left |
 | Compose check | `docker compose config -q` | only when `docker-compose.yml` changes |
 | Image + deploy | `make deploy` = `flock -n /var/lock/deploy-janus.lock docker compose up -d --build --wait` | migrations run at start in the `janus` container; see [docs/operations.md](docs/operations.md) |
 
@@ -189,13 +191,27 @@ feature section to `docs/features.md` like F9/F10.
 
 ### Add a notification
 
-1. `record_event(db, "<area>.<what>", mac, payload)` where it happens (no secrets in the payload).
+1. Add the type to `backend/app/event_types.py`, regenerate `frontend/lib/event-types.generated.ts`
+   (`cd backend && python -m app.event_types > ../frontend/lib/event-types.generated.ts`), then
+   `record_event(db, "<area>.<what>", mac, payload)` where it happens (no secrets in the payload).
 2. `EventSpec` in `backend/app/notify/catalog.py` (label, priority, `always`, `maintenance_muted`, default channels).
 3. A branch in `backend/app/notify/render.py` (title, body, link) with a test in `tests/test_notify_render.py`.
 4. A new migration seeding its two `notification_rules` rows (email, gotify) with the catalogue defaults.
-5. A sentence in `frontend/lib/events.ts` (`describeEvent`, `EVENT_TYPES`), optionally a hint in
+5. A sentence in `frontend/lib/events.ts` (`describeEvent`), optionally a hint in
    `app/(app)/notifications/rules-table.tsx`.
 6. Update the defaults table in `docs/operations.md#notifications` and F16/F17 in `docs/features.md`.
+
+### Update Python dependencies
+
+`requirements.txt` / `requirements-dev.txt` hold the ranges; the image installs `requirements.lock` with
+`pip install --require-hashes`, tests and lint use `requirements-dev.lock`. After changing a range (or to take
+updates), from `backend/`:
+
+    uv pip compile requirements.txt --generate-hashes --python-version 3.12 --universal -o requirements.lock
+    uv pip compile requirements-dev.txt --generate-hashes --python-version 3.12 --universal -o requirements-dev.lock
+
+Base images in the `Dockerfile` are pinned by `@sha256:` digest (`docker buildx imagetools inspect <tag>` gives the
+current one); `.github/dependabot.yml` proposes updates for pip, npm, Docker and GitHub Actions.
 
 ### Add a setting
 

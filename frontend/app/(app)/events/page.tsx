@@ -110,7 +110,7 @@ export default function EventsPage() {
                     type="button"
                     title="Show only this device"
                     onClick={() => setMac(event.mac ?? "")}
-                    className="col-start-3 justify-self-start font-mono text-xs text-muted hover:text-text sm:col-start-auto sm:justify-self-end"
+                    className="col-start-3 min-h-6 justify-self-start font-mono text-xs text-muted hover:text-text sm:col-start-auto sm:justify-self-end"
                   >
                     {event.mac}
                   </button>

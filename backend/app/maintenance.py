@@ -43,6 +43,12 @@ def alerts_muted(windows: list[Window], at: datetime, tz: ZoneInfo) -> bool:
     return any(w.mute_alerts for w in active_windows(windows, at, tz))
 
 
+def enforcement_paused(windows: list[Window], at: datetime, tz: ZoneInfo) -> bool:
+    """A window with `pause_isolation` stops Janus from writing access rules to the DHCP provider while it runs:
+    the gateway (and often the DHCP box) is rebooting, and a half-applied sync is worse than a late one (bug #9)."""
+    return any(w.pause_isolation for w in active_windows(windows, at, tz))
+
+
 def muted_seconds(windows: list[Window], start: datetime, end: datetime, tz: ZoneInfo) -> float:
     start, end = start.astimezone(UTC), end.astimezone(UTC)
     spans = sorted(

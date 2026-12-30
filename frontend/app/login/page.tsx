@@ -2,16 +2,15 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/app/login/login-form";
-import { fetchAuthConfig } from "@/lib/auth/config";
-import { getHasUsers } from "@/lib/auth/server";
+import { getHasUsers, offeredProviders } from "@/lib/auth/server";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ callbackUrl?: string; error?: string }> }) {
   const { callbackUrl, error } = await searchParams;
   if (!(await getHasUsers())) redirect("/setup");
-  // Offline, fetchAuthConfig yields no providers: the password form always works.
-  const providers = (await fetchAuthConfig()).providers.map(({ id, name }) => ({ id, name }));
+  // Offline, or with an unreachable IdP, there are fewer buttons: the password form always works.
+  const providers = await offeredProviders();
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4">

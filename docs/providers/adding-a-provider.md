@@ -36,6 +36,8 @@ declaration is a promise your own `router`, `cli` and frontend pages keep.
    - `policies`, required with `RESERVATIONS` (see below);
    - `config_model`: a pydantic model with the settings of the router;
    - `secret_fields`: names of model fields holding secrets;
+   - `destination_fields` (default `{"url"}`): fields naming where the secrets are sent; changing one clears the
+     saved secrets, and the env secrets only go to the env destination;
    - `env_defaults`: callable returning the config fields taken from the environment. The env variables are core
      fields: add them to `app/config.py` (`Settings`) and pass them in `docker-compose.yml` to every container that
      resolves providers (backend, worker, sentinel), or the role silently follows an empty default there;

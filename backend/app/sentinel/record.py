@@ -131,7 +131,11 @@ def _needs_sighting(db: Session, obs: Observation, previous_ip: str | None, prev
             if not set(values) <= known.get(key, set()):
                 return True
         return False
-    return bool(obs.ip and obs.ip != previous_ip) or previous_seen is None or now - previous_seen >= SIGHTING_GAP
+    if bool(obs.ip and obs.ip != previous_ip) or previous_seen is None or now - previous_seen >= SIGHTING_GAP:
+        return True
+    # One heartbeat per SIGHTING_GAP while the device stays online: the presence timeline is rebuilt from sightings.
+    recent = select(Sighting.id).where(Sighting.mac == obs.mac, Sighting.ts > now - SIGHTING_GAP).limit(1)
+    return db.scalar(recent) is None
 
 
 def record_observation(db: Session, obs: Observation, plan: NetworkPlan, now: datetime) -> Device:

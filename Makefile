@@ -1,6 +1,6 @@
 .PHONY: help install lint test ci deploy
 
-UV := uv run --no-project --python 3.12 --with-requirements requirements-dev.txt
+UV := uv run --no-project --python 3.12 --with-requirements requirements-dev.lock
 CI_DB := janus-ci-db
 
 help: ## List the targets

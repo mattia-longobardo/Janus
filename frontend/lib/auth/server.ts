@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import { authDatabaseUrl, fetchAuthConfig, type AuthConfig, type AuthProvider } from "@/lib/auth/config";
 import { probeDiscovery } from "@/lib/auth/discovery";
 import { isUserAllowed, newUserData } from "@/lib/auth/gate";
+import { trustedProxies } from "@/lib/auth/ip";
 import { adminLossTarget, canRemoveOrDemote, LAST_ADMIN_MESSAGE } from "@/lib/auth/last-admin";
 
 // Keep the schema-affecting options (additional fields, username/admin
@@ -42,6 +43,8 @@ function build(cfg: AuthConfig, providers: AuthProvider[]) {
     account: { accountLinking: { enabled: false } },
     user: { additionalFields: { source: { type: "string", defaultValue: "oidc", input: false } } },
     hooks: { before: lastAdminGuard },
+    // Per-client rate-limit buckets behind cloudflared and Traefik (lib/auth/ip.ts).
+    advanced: { ipAddress: { trustedProxies: trustedProxies() } },
     databaseHooks: {
       user: {
         create: {
@@ -120,6 +123,17 @@ export async function getAuth(): Promise<Auth> {
     cached = { key, auth: build(cfg, cfg.providers.filter((p) => !failed.has(p.id))) };
   }
   return cached.auth;
+}
+
+/**
+ * The providers the login and setup pages offer: enabled, with a secret, and whose discovery answered the last
+ * probe. An unreachable IdP has no button (it comes back within 15 s of answering again); password sign-in never
+ * depends on this (bug #10, F27).
+ */
+export async function offeredProviders(): Promise<{ id: string; name: string }[]> {
+  const cfg = await fetchAuthConfig();
+  const failed = await failedProviders(cfg);
+  return cfg.providers.filter((p) => !failed.has(p.id)).map(({ id, name }) => ({ id, name }));
 }
 
 export async function getSession(headers: Headers): Promise<Session | null> {

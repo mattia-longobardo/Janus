@@ -6,13 +6,14 @@ import { useState, type FormEvent } from "react";
 
 import { CompactGroup } from "@/components/compact-group";
 import { HoursRule } from "@/components/hours-rule";
+import { ScanScheduleWarning } from "@/components/scan-schedule-warning";
 import { ColorPicker, IconPicker, PALETTE } from "@/components/look-picker";
 import { Button, Card, Field, IconTile, Notice, PageHeader, Segmented, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useFeatures } from "@/lib/features";
 import { ACCESS_LABELS } from "@/lib/format";
 import { PENDING_COLOR, QuarantineIcon, guestLook, iconFor } from "@/lib/group-icons";
-import { guestPool, lastOctet, rangeUsage } from "@/lib/ipplan";
+import { guestPool, lastOctet, rangeLabel, rangeUsage } from "@/lib/ipplan";
 import { hasCapability, lanOnlyAllowed } from "@/lib/provider-status";
 import { useSettings } from "@/lib/settings-context";
 import type { Access, Device, Group } from "@/lib/types";
@@ -37,7 +38,7 @@ const EMPTY: Draft = {
 };
 
 function span(start: string, end: string): string {
-  return `.${lastOctet(start)}–.${lastOctet(end)}`;
+  return rangeLabel(start, end);
 }
 
 export default function GroupsPage() {
@@ -72,6 +73,7 @@ export default function GroupsPage() {
       />
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {groupsRes.error && <Notice tone="error">{groupsRes.error}</Notice>}
+      <ScanScheduleWarning groups={groupsRes.data} />
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden">
           <div className={clsx(ROW, "border-b border-line py-3")}>

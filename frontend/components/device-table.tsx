@@ -101,7 +101,7 @@ export function DeviceTable({
 
   return (
     <>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-[920px] text-sm [&_td]:whitespace-nowrap">
           <thead>
             <tr className="border-y border-line text-left text-xs uppercase tracking-[.06em] text-faint">
@@ -149,7 +149,7 @@ export function DeviceTable({
                     <span className="flex items-center gap-3">
                       <IconTile Icon={Icon} color={color} size={30} muted={!d.online} />
                       <span className="flex flex-wrap items-center gap-2">
-                        <Link href={`/devices/${d.id}`} className="text-text hover:underline">
+                        <Link href={`/devices/${d.id}`} className="inline-flex min-h-6 items-center text-text hover:underline">
                           {d.name}
                         </Link>
                         <HealthIcon device={d} />
@@ -157,6 +157,8 @@ export function DeviceTable({
                         {(d.access === "lan_only" || d.access === "blocked") && (
                           <Badge tone={d.access === "blocked" ? "bad" : "neutral"}>{ACCESS_LABELS[d.access]}</Badge>
                         )}
+                        {/* The IP column is off screen on phones: repeat the address under the name. */}
+                        <span className="basis-full font-mono text-xs font-normal text-muted md:hidden">{d.static_ip ?? d.last_ip ?? "no IP"}</span>
                       </span>
                     </span>
                   </td>
@@ -164,7 +166,11 @@ export function DeviceTable({
                   <td className="px-4 py-2.5 font-mono text-[13px]">{d.static_ip ?? <span className="text-faint">{d.last_ip ?? "—"}</span>}</td>
                   <td className="px-4 py-2.5 font-mono text-[13px] text-muted">{d.mac ?? "—"}</td>
                   <td className="max-w-44 truncate px-4 py-2.5 text-muted" title={d.vendor ?? undefined}>{d.vendor ?? "—"}</td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-faint" title={formatDateTime(d.last_seen, settings.timezone, settings.time_format)}>
+                  <td
+                    className="px-4 py-2.5 font-mono text-xs text-faint"
+                    title={formatDateTime(d.last_seen, settings.timezone, settings.time_format)}
+                    suppressHydrationWarning
+                  >
                     {d.online ? "now" : relativeTime(d.last_seen)}
                   </td>
                   {onDelete && (

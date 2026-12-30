@@ -46,7 +46,7 @@ describe("SignInSection", () => {
     render(<SignInSection />);
     expect((await screen.findByRole("button", { name: "Delete admin" })) as HTMLButtonElement).toHaveProperty("disabled", true);
     expect((screen.getByRole("button", { name: "Delete kid" }) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByRole("button", { name: "Make admin user" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Make user (admin)" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("hides users and providers from non-admins but shows change password", async () => {
@@ -121,14 +121,14 @@ describe("SignInSection", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<SignInSection />);
     await userEvent.click(await screen.findByRole("button", { name: "Delete kid" }));
-    await userEvent.click(screen.getByRole("button", { name: "Make kid admin" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make admin (kid)" }));
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(authClient.admin.removeUser).not.toHaveBeenCalled();
     expect(authClient.admin.setRole).not.toHaveBeenCalled();
     confirm.mockReturnValue(true);
     await userEvent.click(screen.getByRole("button", { name: "Delete kid" }));
     expect(authClient.admin.removeUser).toHaveBeenCalledWith({ userId: "u" });
-    await userEvent.click(screen.getByRole("button", { name: "Make kid admin" }));
+    await userEvent.click(screen.getByRole("button", { name: "Make admin (kid)" }));
     expect(authClient.admin.setRole).toHaveBeenCalledWith({ userId: "u", role: "admin" });
     confirm.mockRestore();
   });

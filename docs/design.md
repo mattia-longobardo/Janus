@@ -239,6 +239,7 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 | `notify.settings`, `notify.priorities` | Notifications page | switches, quiet hours, recipient, priority overrides |
 | `notify.gotify`, `notify.email` | Settings → Integrations | channel overrides (secrets sealed) |
 | `notify.cursor`, `notify.pending`, `notify.down_delivered` | dispatcher | outbox state |
+| `notify.delivery` | dispatcher | last delivery and last failure per channel (shown on `/notifications`) |
 | `auth.config` | Settings → Sign-in & users | OIDC providers (secrets sealed), allowlist |
 | `guests.settings` | Groups → Guests | removal rules, colour, icon |
 | `identity.cursor` | identity job | last sighting walked |
@@ -252,19 +253,23 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 
 - **One trust boundary, at the web app.** better-auth signs users in (local password always; OIDC optional, with
   an allowlist re-checked on every request). The Next.js proxy then calls the API with a shared secret. The API
-  trusts that secret completely and has **no notion of users or roles**: "admin only" (users, OIDC providers, the
-  enforcement switch) is enforced in the UI and, for user management, by better-auth's admin plugin plus the
-  server-side last-admin guard.
+  trusts that secret, plus the `x-janus-user-id` / `x-janus-role` headers the proxy sets from the session
+  (always overwriting what the browser sent). Every write (`POST`/`PUT`/`PATCH`/`DELETE`) needs the `admin` role
+  (`security.py::require_admin_for_writes`, deny by default: no role is read-only); the `user` role can only read.
+  User management is enforced by better-auth's admin plugin plus the server-side last-admin guard.
 - **The API is not reachable from the network.** It binds `127.0.0.1` inside the `janus` container; the browser
   can reach only the proxied routes, never `/api/internal/*`; writes must be same-origin; bodies are capped at 1 MB.
 - **Secrets at rest** (provider passwords, OIDC client secrets, Gotify token, SMTP password) are Fernet-encrypted
-  with a key derived from `JANUS_SECRET_KEY` (fallback `JANUS_INTERNAL_TOKEN`); responses carry only set/unset
+  with a key derived from `JANUS_SECRET_KEY` (values from before it existed open with the legacy
+  `JANUS_INTERNAL_TOKEN` key until `janus reseal`; only the `janus` container holds the token); responses carry only set/unset
   booleans; event payloads carry field names only. The Pi-hole admin password for cutover/rollback is read from an
   env variable for one command and never stored. Values of `.env` never appear in docs, logs or tests.
-- **Privileges.** User 1000 everywhere, `NET_RAW` dropped except for the sentinel's `janus-sniff` binary
-  (`setcap cap_net_raw+ep`); the scanner runs `nmap -sT`.
+- **Privileges.** User 1000 everywhere, read-only root file systems, every capability dropped and
+  `no-new-privileges`, except the sentinel, which keeps only `NET_RAW` for its `janus-sniff` binary
+  (`setcap cap_net_raw+ep`, incompatible with `no-new-privileges`); the scanner runs `nmap -sT`.
 - **Browser hardening.** HSTS, `X-Frame-Options: DENY`, `nosniff`, same-origin referrer, restrictive permissions
-  policy (`next.config.ts`); post-login redirects only to same-origin relative paths.
+  policy (`next.config.ts`); a nonce-based Content-Security-Policy with `'strict-dynamic'` on every page
+  (`lib/csp.ts`, `proxy.ts`): only the app's own bundle runs, no `eval`, no third-party origin; post-login redirects only to same-origin relative paths.
 - **Tests never touch the network** (socket-level guard) and the repository never contains real MACs.
 
 ## Extension points
@@ -274,7 +279,7 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 | A router / DNS server | copy `backend/app/providers/_template/`, fill `SPEC`, implement the protocols of the declared capabilities, test with respx; optional pages in `frontend/providers/<kind>/` + one line in `registry.ts` | [providers/adding-a-provider.md](providers/adding-a-provider.md) |
 | A provider HTTP endpoint or CLI command | `SPEC.router` (mounted at `/api/providers/<kind>`) / `SPEC.cli` (`register(sub)`) | same guide, "Hooks" |
 | An optional area of the UI | one entry in `features.py::FEATURE_PROVIDERS`, gate the nav item (`lib/nav.ts`) or settings section (`sections/index.ts`) on it | F22 |
-| A notifiable event | `record_event(...)` where it happens, an `EventSpec` in `notify/catalog.py`, a branch in `notify/render.py`, a migration seeding its `notification_rules`, a sentence in `frontend/lib/events.ts` (+ `EVENT_TYPES`) | F16, F17 |
+| A notifiable event | `record_event(...)` where it happens, an `EventSpec` in `notify/catalog.py`, a branch in `notify/render.py`, a migration seeding its `notification_rules`, the type in `event_types.py` (+ regenerated `event-types.generated.ts`), a sentence in `frontend/lib/events.ts` | F16, F17 |
 | An editable setting with env default | an `OverlayStore` (or a field in `netconfig.NetConfig` with validation), the env field in `config.py` and `docker-compose.yml` | F20, F21 |
 | A settings card | a component in `app/(app)/settings/sections/` + one line in `EXTRA_SECTIONS` | F22 |
 | A periodic job | a `*_once(session_factory, ...)` function in `worker.py` and one entry in `jobs` (interval from `config.py`) | F26 |
@@ -289,7 +294,8 @@ history and the existing docs.
 1. **Quarantine through DHCP, not through the data path.** Unknown devices lease from a pool whose leases carry no
    router option (`dhcp-option=tag:!known,option:router`), and LAN-only devices get a tag that drops the router.
    *Rejected:* making Janus the gateway or a firewall (single point of failure for the whole LAN), and ARP
-   isolation for now (listed as "Planned" in Settings; `pause_isolation` on maintenance windows is reserved for it).
+   isolation for now (listed as "Planned" in Settings; `pause_isolation` on maintenance windows pauses the DHCP
+   enforcement writes today and would pause ARP isolation too).
    *Limit:* a device that sets a static IP by hand bypasses quarantine; `device.ip_mismatch` and `ip.conflict`
    make it visible.
 2. **Dry-run by default, a runbook for the cutover, and a DHCP identity guard.** The first write to a DHCP server
@@ -333,8 +339,10 @@ history and the existing docs.
     `dhcp-range=tag:guest,...` line, leaving Pi-hole's own quarantine range untouched, verified with dnsmasq 2.92 in
     `backend/tests/spikes/dnsmasq_guest/`. *Rejected:* variant B (tagging the quarantine range too), which works but
     would make Janus own both ranges and replace Pi-hole's own.
-16. **No roles in the API.** The API trusts the internal token; admin-only actions are a UI rule
-    ([configuration.md](configuration.md#other-settings)). Adding roles would mean forwarding the user to FastAPI;
-    treat it as a deliberate gap, not an accident.
+16. **Roles enforced by the API, by HTTP method.** The proxy forwards the session's user id and role; FastAPI
+    refuses every write without the `admin` role (`403`), so `user` is read-only. A per-method rule on every
+    protected router is deny-by-default: a new write route is admin-only without anyone remembering it.
+    *Rejected:* a per-endpoint `require_admin` list (easy to forget on a new route) and keeping roles a UI rule
+    (any second user was an admin in practice, PERS-1090 SEC-01).
 17. **Local identification only.** Vendors from the offline IEEE file, identity from passive announcements, DNS
     from the provider's log: no device data leaves the LAN.

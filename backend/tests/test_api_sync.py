@@ -2,6 +2,7 @@ from app.models import Access, Device, Group
 from app.providers.base import Policy
 from app.providers.pihole import SPEC
 from app.providers.pihole.provider import PiholeConfig, PiholeProvider
+from app.syncmode import set_sync_mode
 from tests.fakes import FakePihole
 from tests.fakes_provider import FakeStore, app_override_dhcp
 
@@ -32,8 +33,13 @@ def test_plan_shows_diff_without_writing(client, db):
     assert fake.writes == []
 
 
+def _apply_mode(db):
+    set_sync_mode(db, "apply", actor="test")
+
+
 def test_apply_writes(client, db):
     _seed(db)
+    _apply_mode(db)
     fake = FakePihole()
     _use(client, fake)
     assert client.post("/api/sync/apply").status_code == 200
@@ -47,8 +53,20 @@ def test_pihole_failure_is_502(client, db):
     assert response.status_code == 502 and "unreachable" in response.json()["detail"]
 
 
+def test_apply_is_409_in_dry_run_and_writes_nothing(client, db):
+    """SEC-05: an explicit request does not bypass dry-run."""
+    _seed(db)
+    set_sync_mode(db, "dry-run", actor="test")
+    fake = FakePihole()
+    _use(client, fake)
+    response = client.post("/api/sync/apply")
+    assert response.status_code == 409 and "dry-run" in response.json()["detail"]
+    assert fake.writes == []
+
+
 def test_sync_talks_to_whichever_provider_holds_dhcp(client, db):
     _seed(db)
+    _apply_mode(db)
     store = FakeStore()
     app_override_dhcp(client, ("demo", frozenset({Policy.FULL}), lambda: store))
     assert client.post("/api/sync/apply").json()["to_add"] == ["00:00:5E:00:53:10,192.168.1.10,laptop-a,full"]

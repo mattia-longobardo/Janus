@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest";
 
-import { describeEvent } from "@/lib/events";
+import { EVENT_TYPES, describeEvent } from "@/lib/events";
 
 const event = (type: string, payload: Record<string, unknown> = {}) => ({ id: 1, ts: "2026-10-01T10:00:00Z", type, mac: null, payload });
 
 describe("describeEvent", () => {
+  it("never shows undefined or null for an incomplete payload", () => {
+    for (const type of EVENT_TYPES) {
+      for (const payload of [{}, null]) {
+        const text = describeEvent({ type, payload } as never);
+        expect(text, type).not.toMatch(/undefined|null|NaN/);
+      }
+    }
+    expect(describeEvent({ type: "device.approved", payload: { name: "TV" } } as never)).toBe("Approved TV → — (—)");
+    expect(describeEvent({ type: "settings.channels", payload: { changed: { gotify: ["url"] } } } as never)).toBe(
+      "Notification channels changed: gotify",
+    );
+  });
+
   it.each([
     [event("device.new", { hostname: "pixel-7", ip: "192.168.1.243" }), "New device pixel-7 on 192.168.1.243"],
     [event("device.new", {}), "New device on no IP yet"],
@@ -28,5 +41,13 @@ describe("describeEvent", () => {
     [event("something.else"), "something.else"],
   ])("%j", (input, expected) => {
     expect(describeEvent(input)).toBe(expected);
+  });
+});
+
+describe("EVENT_TYPES (feature 3)", () => {
+  it("has a sentence for every backend event type", async () => {
+    const { EVENT_TYPES } = await import("@/lib/events");
+    expect(EVENT_TYPES).toEqual(expect.arrayContaining(["sync.mode", "group.compacted", "settings.network", "settings.channels", "settings.providers"]));
+    for (const type of EVENT_TYPES) expect(describeEvent(event(type, {}) as never), type).not.toBe(type);
   });
 });

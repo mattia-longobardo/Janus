@@ -8,7 +8,8 @@ import { THEME_EVENT, type ThemeChoice, applyTheme, readTheme, resolvedTheme } f
 const CHOICES: ThemeChoice[] = ["system", "light", "dark"];
 
 export function ThemeToggle() {
-  const [choice, setChoice] = useState<ThemeChoice>(() => (typeof window === "undefined" ? "system" : readTheme()));
+  // Same first render on the server and the client (hydration); the stored choice is read after mount.
+  const [choice, setChoice] = useState<ThemeChoice>("system");
   useEffect(() => setChoice(readTheme()), []);
   return (
     <div role="group" aria-label="Theme" className="inline-flex gap-0.5 rounded-lg border border-line bg-row p-1">

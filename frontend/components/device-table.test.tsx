@@ -16,7 +16,8 @@ describe("DeviceTable", () => {
     const row = screen.getByRole("row", { name: /TV_SALA/ });
     expect(within(row).getByRole("link", { name: "TV_SALA" }).getAttribute("href")).toBe("/devices/d1");
     expect(within(row).getByText("Streaming")).toBeTruthy();
-    expect(within(row).getByText("192.168.1.155")).toBeTruthy();
+    // Once in the IP column and once under the name for phones (md:hidden).
+    expect(within(row).getAllByText("192.168.1.155")).toHaveLength(2);
     expect(within(row).getByText("private MAC")).toBeTruthy();
     expect(within(row).getByText("Offline")).toBeTruthy();
   });

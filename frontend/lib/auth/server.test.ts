@@ -91,6 +91,13 @@ describe("getAuth", () => {
     expect(providerIds()).toEqual(["good", "hanging"]);
   });
 
+  it("offers only the providers whose discovery answered (bug #10)", async () => {
+    const { offeredProviders } = await import("@/lib/auth/server");
+    const pending = offeredProviders();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await pending).toEqual([{ id: "good", name: "good" }]);
+  });
+
   it("disables implicit account linking", async () => {
     hanging = false;
     const { getAuth } = await import("@/lib/auth/server");

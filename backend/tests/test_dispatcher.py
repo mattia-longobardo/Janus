@@ -9,6 +9,7 @@ from app.maintenance import Window
 from app.models import Access, Device, Event, NotificationRule, Setting
 from app.notify.channels import NotifyError
 from app.notify.debounce import MemoryDebouncer
+from app.notify.delivery import load_delivery
 from app.notify.dispatcher import dispatch_pending
 from app.notify.store import NotifySettings, default_rule_rows, save_notify_settings, save_priorities
 
@@ -265,3 +266,56 @@ def test_second_dispatcher_backs_off_while_the_first_holds_the_lock(db, engine):
     emit(db, "device.new", "00:00:5E:00:53:40", {"ip": "192.168.1.243"})
     assert run() == 1
     assert len(senders["gotify"].sent) == 1
+
+
+def test_quiet_hours_defer_every_suppressed_event_instead_of_dropping_it(db, env):
+    """Bug #6: a risky service found at night is announced in the morning, not lost."""
+    senders, run = env
+    emit(db, "security.risky_service", "00:00:5E:00:53:42", {"port": 23, "service": "telnet"}, when=at(1, 23, 30))
+    emit(db, "security.new_port", "00:00:5E:00:53:42", {"port": 8080}, when=at(1, 23, 30))
+    run(now=at(1, 23, 31))
+    assert senders["gotify"].sent == []
+    pending = db.get(Setting, "notify.pending").value
+    assert len(pending) == 2 and all(e["deferred"] for e in pending)
+    run(now=at(2, 7, 5))
+    assert len(senders["gotify"].sent) == 2
+    assert db.get(Setting, "notify.pending").value == []
+
+
+def test_notifications_off_drop_instead_of_deferring(db, env):
+    senders, run = env
+    save_notify_settings(db, NotifySettings(enabled=False, email_recipient="owner@example.org"))
+    emit(db, "security.new_port", "00:00:5E:00:53:42", {"port": 8080}, when=at(1, 23, 30))
+    run(now=at(1, 23, 31))
+    assert db.get(Setting, "notify.pending").value == []
+
+
+def test_delivery_status_records_the_last_success_per_channel(db, env):
+    _, run = env
+    emit(db, "device.new", "00:00:5E:00:53:50")
+    run()
+    delivery = load_delivery(db)
+    assert delivery["email"]["last_success_at"] == NOON.isoformat()
+    assert delivery["gotify"] == {"last_success_at": NOON.isoformat(), "last_failure_at": None, "last_error": None}
+
+
+def test_delivery_status_records_a_permanent_failure_at_once(db, env):
+    senders, run = env
+    senders["gotify"] = FakeSender(fail_times=99, permanent=True)
+    emit(db, "device.new", "00:00:5E:00:53:51")
+    run()
+    delivery = load_delivery(db)
+    assert delivery["gotify"]["last_failure_at"] == NOON.isoformat()
+    assert delivery["gotify"]["last_error"] == "boom" and delivery["gotify"]["last_success_at"] is None
+    assert delivery["email"]["last_failure_at"] is None
+
+
+def test_delivery_status_records_a_transient_failure_only_after_the_last_retry(db, env):
+    senders, run = env
+    senders["gotify"].fail_times = 99
+    emit(db, "device.new", "00:00:5E:00:53:52")
+    for _ in range(4):
+        run()
+    assert load_delivery(db)["gotify"]["last_failure_at"] is None
+    run(now=NOON + timedelta(minutes=5))
+    assert load_delivery(db)["gotify"]["last_failure_at"] == (NOON + timedelta(minutes=5)).isoformat()

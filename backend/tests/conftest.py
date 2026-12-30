@@ -83,5 +83,15 @@ def client(db, monkeypatch) -> Iterator[TestClient]:
     monkeypatch.setattr(settings, "internal_token", TOKEN)
     app = create_app()
     app.dependency_overrides[get_db] = lambda: db
-    with TestClient(app, headers={"X-Janus-Internal-Token": TOKEN}) as test_client:
+    with TestClient(app, headers={"X-Janus-Internal-Token": TOKEN, "X-Janus-Role": "admin"}) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def viewer_client(db, monkeypatch) -> Iterator[TestClient]:
+    """A signed-in user with the read-only `user` role, as the web proxy forwards it."""
+    monkeypatch.setattr(settings, "internal_token", TOKEN)
+    app = create_app()
+    app.dependency_overrides[get_db] = lambda: db
+    with TestClient(app, headers={"X-Janus-Internal-Token": TOKEN, "X-Janus-Role": "user"}) as test_client:
         yield test_client

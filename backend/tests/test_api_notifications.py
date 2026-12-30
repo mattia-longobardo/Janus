@@ -1,6 +1,7 @@
 from sqlalchemy import select
 
-from app.models import Event, NotificationRule
+from app.models import Event, NotificationRule, Setting
+from app.notify.delivery import DELIVERY_KEY
 from app.notify.store import default_rule_rows
 
 
@@ -111,3 +112,15 @@ def test_test_send_on_unconfigured_channel_is_409(client, monkeypatch):
     from app.config import settings
     monkeypatch.setattr(settings, "gotify_url", "")
     assert client.post("/api/notifications/test/gotify").status_code == 409
+
+
+def test_get_returns_the_delivery_status_of_every_channel(client, db):
+    _seed(db)
+    db.add(Setting(key=DELIVERY_KEY, value={"gotify": {"last_failure_at": "2026-10-01T12:00:00+00:00",
+                                                       "last_error": "401 unauthorized"}}))
+    db.flush()
+    delivery = client.get("/api/notifications").json()["delivery"]
+    assert delivery == {
+        "email": {"last_success_at": None, "last_failure_at": None, "last_error": None},
+        "gotify": {"last_success_at": None, "last_failure_at": "2026-10-01T12:00:00+00:00", "last_error": "401 unauthorized"},
+    }

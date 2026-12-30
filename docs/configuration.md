@@ -11,7 +11,8 @@ so a missing one never breaks `docker compose`.
 | Variable | Used for |
 |---|---|
 | `DB_JANUS_PASSWORD` | Password of the `janus` role on the shared PostgreSQL |
-| `JANUS_INTERNAL_TOKEN` | Shared secret between the Next.js proxy and FastAPI (long random string); also the fallback key for stored secrets (see `JANUS_SECRET_KEY`) |
+| `JANUS_INTERNAL_TOKEN` | Shared secret between the Next.js proxy and FastAPI (long random string). Only the `janus` container receives it; it is also the legacy key of secrets stored before `JANUS_SECRET_KEY` |
+| `JANUS_SECRET_KEY` | Dedicated key for the secrets stored in the database (long random string, Infisical `/projects/janus`). Compose refuses to start `janus`, `janus-worker` and `janus-sentinel` without it (see [Secret key](#secret-key)) |
 | `AUTH_SECRET` | better-auth session secret (`openssl rand -base64 32`). Changing it signs everybody out |
 | `JANUS_HOST` | Public host name served by Traefik; also `AUTH_URL` (the better-auth base URL) |
 
@@ -30,20 +31,31 @@ The notification pages stay out of the menu until a channel is ready. Guests is 
 | `AUTHENTIK_HOST`, `AUTH_AUTHENTIK_ID`, `AUTH_AUTHENTIK_SECRET` | Authentik OIDC sign-in (application `janus`) |
 | `JANUS_ALLOWED_EMAILS` | Comma-separated e-mails allowed to sign in through OIDC; empty means no OIDC user. Local users are not subject to it |
 | `JANUS_ADMIN_USERNAME`, `JANUS_ADMIN_PASSWORD` | A first local admin, created at start-up only when there is no user (alternative to `/setup`) |
-| `JANUS_SECRET_KEY` | Key for the encrypted secrets in the database; unset falls back to `JANUS_INTERNAL_TOKEN` (see below) |
 | `JANUS_DHCP_PROVIDER`, `JANUS_DNS_PROVIDER` | Which provider holds each role: a kind (`pihole`, `unifi`) or `none` |
 | `JANUS_UNIFI_URL`, `JANUS_UNIFI_USERNAME`, `JANUS_UNIFI_PASSWORD` | UniFi provider defaults |
 | `JANUS_GUEST_START`, `JANUS_GUEST_END` | Guest DHCP pool (both or neither) |
+| `AUTH_TRUSTED_PROXIES` | Comma-separated IPs/CIDRs of the reverse proxies in front of Janus, for per-client sign-in rate limits. Unset: `172.16.0.0/12,10.89.67.1/32,127.0.0.1/32,::1/128` (Docker gateways, NetBird gateway, loopback). Never list the LAN clients' own range |
 | `AUTH_DATABASE_URL` | libpq URL for the better-auth tables; unset derives it from `JANUS_DATABASE_URL` (drops the `+psycopg` suffix), which is right for compose |
 
 `AUTH_TRUST_HOST` (NextAuth) is ignored and no longer in compose.
 
 ### Secret key
 
-Secrets saved from Settings (OIDC client secrets, Gotify token, SMTP password, provider passwords) are encrypted with
-`JANUS_SECRET_KEY`, or with `JANUS_INTERNAL_TOKEN` when it is unset (the compose default, and why the worker receives the
-token too). Rotating whichever one is in use makes the stored secrets unreadable: they read back as unset and must be
-entered again. Set `JANUS_SECRET_KEY` once, before saving secrets, if you want to rotate the internal token independently.
+Secrets saved from Settings (OIDC client secrets, Gotify token, SMTP password, provider passwords) are encrypted with a
+key derived from `JANUS_SECRET_KEY` (Infisical path `/projects/janus`, variable `JANUS_SECRET_KEY`). Before PERS-1094
+the key came from `JANUS_INTERNAL_TOKEN`: such values still open while the token is set (legacy key), and
+`janus reseal` re-encrypts them with `JANUS_SECRET_KEY`. The `janus` container runs `reseal --quiet` at every start,
+before the worker and the sentinel (which wait for it to be healthy and no longer receive the token) come up.
+After the re-seal the internal token can be rotated on its own. Changing `JANUS_SECRET_KEY` itself still makes the
+stored secrets unreadable (they read as unset and must be entered again). Without either key nothing can be stored.
+
+### Secrets follow their destination
+
+A saved secret is sent only to the destination it was entered for. Changing a provider `url`, an OIDC
+`discovery_url`, the SMTP `host`, `port` or `security`, or the Gotify `url` clears the saved password, client secret or token: enter it again
+in the same save. The env secrets (`JANUS_PIHOLE_PASSWORD`, `JANUS_UNIFI_PASSWORD`, `AUTH_AUTHENTIK_SECRET`,
+`JANUS_SMTP_PASSWORD`, `JANUS_GOTIFY_TOKEN`) are used only with the env destination; a different one gets no secret
+until you type one. Without this a changed URL would receive the stored password (PERS-1090 SEC-02).
 
 ## Backend variables (`JANUS_*`)
 
@@ -138,4 +150,4 @@ they are listed on the Guests page.
 - **Notifications:** per-event channel (Gotify, e-mail) and Gotify priority, quiet hours, time zone, test messages.
 - **Maintenance windows:** recurring periods that mute offline and infrastructure alerts and pause scheduled scans.
 - **Groups:** IP range, default access, offline alert threshold, port scan on/off and interval.
-- **Sync mode:** `dry-run` / `apply`. Pi-hole's `cutover` and `rollback` commands set it as part of the DHCP takeover; for any other DHCP provider (UniFi) use Settings → Access control → Enforcement (admins only: switching to `apply` first shows the counts of `GET /api/sync/plan` and asks for confirmation), `POST /api/sync/mode {"mode": "apply" | "dry-run"}` or `janus sync-mode apply|dry-run`. Switching to `apply` is refused (409) without a DHCP provider that takes reservations. The backend does not check the user's role: like every API route it trusts the internal token, and the admin-only rule lives in the UI.
+- **Sync mode:** `dry-run` / `apply`. Pi-hole's `cutover` and `rollback` commands set it as part of the DHCP takeover; for any other DHCP provider (UniFi) use Settings → Access control → Enforcement (admins only: switching to `apply` first shows the counts of `GET /api/sync/plan` and asks for confirmation), `POST /api/sync/mode {"mode": "apply" | "dry-run"}` or `janus sync-mode apply|dry-run`. Switching to `apply` is refused (409) without a DHCP provider that takes reservations. Like every API write it needs the admin role (the web proxy forwards the role of the session; a `user` gets `403`).
