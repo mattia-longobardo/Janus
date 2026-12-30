@@ -23,4 +23,11 @@ describe("csvField (SEC-06)", () => {
     for (const start of ["+", "-", "@", "\t", "\r"]) expect(csvField(`${start}cmd`).startsWith(`'${start}`) || csvField(`${start}cmd`).startsWith(`"'${start}`)).toBe(true);
     expect(csvField("TV sala")).toBe("TV sala");
   });
+
+  it("quotes a bare CR, which some spreadsheets read as a new row", async () => {
+    const { csvField } = await import("@/components/ip-plan-export");
+    expect(csvField("x\r=1+1")).toBe('"x\r=1+1"');
+    expect(csvField("x\r\n=1+1")).toBe('"x\r\n=1+1"');
+    expect(csvField("\r=1+1")).toBe(`"'\r=1+1"`);
+  });
 });

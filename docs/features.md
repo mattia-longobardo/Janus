@@ -890,7 +890,8 @@ follow the same rules with their own code.
 **Tests.** `test_settingsstore.py`, `test_secretbox.py` (legacy key, `reseal_*`, `cli_reseal`), `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`,
 `changing_the_url_clears_the_saved_secret`, `env_secret_is_not_sent_to_a_custom_url*`), `test_authconfig.py`
 (`env_secret_is_never_sent_to_another_issuer`, `changing_the_discovery_url_clears_the_saved_secret`),
-`test_notify_config.py` (`changing_the_gotify_url_clears_the_saved_token`, `env_smtp_password_is_not_sent_to_another_host`).
+`test_notify_config.py` (`changing_the_gotify_url_clears_the_saved_token`, `env_smtp_password_is_not_sent_to_another_host`,
+`changing_the_smtp_port_or_security_clears_the_saved_password`).
 
 **Invariants.** Never store a secret unsealed; never return a secret value; never send a secret to a destination
 other than the one it was entered for; rotating the key orphans stored secrets
@@ -961,7 +962,7 @@ meaning, so stale positions are ignored.
 - IP plan CSV (F2) and map PNG (F23) are generated in the browser.
 - Formula injection: names, vendors and hostnames are chosen by LAN devices. A value starting with `= + - @`, tab
   or CR is written as a text cell with Excel's quote prefix (`export.py::is_formula_like`) and, in the CSV, with a
-  leading `'` (`ip-plan-export.ts::csvField`).
+  leading `'` (`ip-plan-export.ts::csvField`), which also quotes any value with a CR so it cannot open a new row.
 
 **Tests.** `test_importer.py` (fixture `tests/fixtures/sample.csv`), `test_api_devices.py`
 (`export_devices_as_excel`), `test_export.py` (`formula_like_values_are_written_as_text`); frontend

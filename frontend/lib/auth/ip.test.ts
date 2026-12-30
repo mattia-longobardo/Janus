@@ -6,6 +6,7 @@ import { DEFAULT_TRUSTED_PROXIES, trustedProxies } from "@/lib/auth/ip";
 describe("trustedProxies", () => {
   it("reads AUTH_TRUSTED_PROXIES or falls back to the defaults", () => {
     expect(trustedProxies(undefined)).toEqual(DEFAULT_TRUSTED_PROXIES);
+    expect(trustedProxies("")).toEqual(DEFAULT_TRUSTED_PROXIES);   // what compose passes when it is unset
     expect(trustedProxies(" 10.0.0.1 , 10.1.0.0/16 ")).toEqual(["10.0.0.1", "10.1.0.0/16"]);
   });
 
@@ -21,6 +22,14 @@ describe("trustedProxies", () => {
 
   it("never trusts a spoofed leftmost value", () => {
     expect(getIPFromHeader("192.0.2.66, 203.0.113.7, 172.18.0.1", { trustedProxies: DEFAULT_TRUSTED_PROXIES })).toBe("203.0.113.7");
+  });
+});
+
+describe("docker-compose.yml", () => {
+  it("passes AUTH_TRUSTED_PROXIES to the container", async () => {
+    const { readFileSync } = await import("node:fs");
+    const compose = readFileSync(`${process.cwd()}/../docker-compose.yml`, "utf8");
+    expect(compose).toContain("- AUTH_TRUSTED_PROXIES=${AUTH_TRUSTED_PROXIES:-}");
   });
 });
 

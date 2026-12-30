@@ -7,7 +7,7 @@ const FORMULA_START = /^[=+\-@\t\r]/;
 export function csvField(value: string | null | undefined): string {
   const raw = value ?? "";
   const text = FORMULA_START.test(raw) ? `'${raw}` : raw;
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function devicesCsv(devices: Device[], groups: Group[]): string {

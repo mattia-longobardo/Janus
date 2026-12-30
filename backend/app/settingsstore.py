@@ -18,7 +18,7 @@ class StoreField:
     default: Callable[[], Any]
     secret: bool = False
     validate: Callable[[Any], Any] | None = None
-    # Where the secrets go (a URL, an SMTP host). SEC-02: changing it clears the saved secrets, and the env
+    # Where the secrets go (a URL, an SMTP host, port and security). SEC-02: changing it clears the saved secrets, and the env
     # secrets are used only with the env destination.
     destination: bool = False
 

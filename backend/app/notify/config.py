@@ -40,10 +40,11 @@ GOTIFY = OverlayStore("notify.gotify", [
     StoreField("token", lambda: settings.gotify_token, secret=True),
 ])
 
+# Port and security count as destination too: `none` or another port could send the saved password in clear text.
 EMAIL = OverlayStore("notify.email", [
     StoreField("host", lambda: settings.smtp_host, validate=_text, destination=True),
-    StoreField("port", lambda: settings.smtp_port, validate=_port),
-    StoreField("security", lambda: settings.smtp_security, validate=_security),
+    StoreField("port", lambda: settings.smtp_port, validate=_port, destination=True),
+    StoreField("security", lambda: settings.smtp_security, validate=_security, destination=True),
     StoreField("user", lambda: settings.smtp_user, validate=_text),
     StoreField("password", lambda: settings.smtp_password, secret=True),
     StoreField("sender", lambda: settings.smtp_sender, validate=_text),

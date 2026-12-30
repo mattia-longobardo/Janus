@@ -83,6 +83,32 @@ def test_env_smtp_password_is_not_sent_to_another_host(db, monkeypatch):
     assert nc.EMAIL.load(db)["password"] == "env-pass"
 
 
+@pytest.mark.parametrize("change", [{"security": "none"}, {"port": 2525}])
+def test_changing_the_smtp_port_or_security_clears_the_saved_password(db, change):
+    nc.EMAIL.update(db, {"host": "smtp.example", "port": 465, "security": "ssl", "password": "p1"})
+    nc.EMAIL.update(db, change)
+    assert nc.EMAIL.load(db)["password"] == ""
+    assert nc.EMAIL.view(db)["password"] is False
+    nc.EMAIL.update(db, {"port": 587, "security": "starttls", "password": "p2"})
+    assert nc.EMAIL.load(db)["password"] == "p2"
+
+
+def test_same_smtp_destination_keeps_the_password(db):
+    nc.EMAIL.update(db, {"host": "smtp.example", "port": 587, "security": "starttls", "password": "p1"})
+    nc.EMAIL.update(db, {"host": "smtp.example", "port": "587", "security": "starttls", "sender": "janus@example.org"})
+    assert nc.EMAIL.load(db)["password"] == "p1"
+
+
+@pytest.mark.parametrize("change", [{"security": "none"}, {"port": 2525}])
+def test_env_smtp_password_is_not_sent_over_another_port_or_security(db, monkeypatch, change):
+    monkeypatch.setattr(settings, "smtp_host", "smtp.env.example")
+    monkeypatch.setattr(settings, "smtp_password", "env-pass")
+    nc.EMAIL.update(db, change)
+    assert nc.EMAIL.load(db)["password"] == ""
+    nc.EMAIL.update(db, {name: None for name in change})
+    assert nc.EMAIL.load(db)["password"] == "env-pass"
+
+
 def test_env_token_retyped_for_another_gotify_is_stored(db, monkeypatch):
     monkeypatch.setattr(settings, "gotify_url", "https://gotify.env.example")
     monkeypatch.setattr(settings, "gotify_token", "env-token")
