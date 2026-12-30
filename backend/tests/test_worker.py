@@ -310,3 +310,37 @@ def test_switching_to_apply_records_the_reviewed_box_so_reconcile_keeps_it(db, c
     assert client.post("/api/sync/mode", json={"mode": "apply"}).status_code == 200
     reconcile_once(lambda: nullcontext(db), lambda _db: demo)
     assert load_sync_mode(db) == "apply" and store.writes
+
+
+def _window(db, *, pause: bool):
+    from datetime import time as dtime
+
+    from app.models import MaintenanceWindow
+
+    db.add(MaintenanceWindow(name="Reboot", start_time=dtime(5, 0), duration_min=15, days=127, enabled=True,
+                             mute_alerts=True, pause_isolation=pause))
+    db.flush()
+
+
+REBOOTING = datetime(2026, 10, 1, 5, 5, tzinfo=UTC)   # inside the 05:00-05:15 window (zone forced to UTC)
+
+
+def test_reconcile_only_plans_while_a_window_pauses_enforcement(db, monkeypatch):
+    """Bug #9: `pause_isolation` stops writes to the DHCP provider during the window."""
+    monkeypatch.setattr(settings, "timezone", "UTC")
+    _seed(db)
+    _window(db, pause=True)
+    fake = FakePihole()
+    diff = reconcile_once(lambda: nullcontext(db), _pihole(fake), apply=True, now=REBOOTING)
+    assert diff is not None and diff.to_add and fake.writes == []
+    reconcile_once(lambda: nullcontext(db), _pihole(fake), apply=True, now=REBOOTING.replace(hour=6))
+    assert fake.hosts == ["00:00:5e:00:53:10,192.168.1.10,laptop-a,24h"]
+
+
+def test_a_window_without_pause_isolation_does_not_stop_writes(db, monkeypatch):
+    monkeypatch.setattr(settings, "timezone", "UTC")
+    _seed(db)
+    _window(db, pause=False)
+    fake = FakePihole()
+    reconcile_once(lambda: nullcontext(db), _pihole(fake), apply=True, now=REBOOTING)
+    assert fake.hosts == ["00:00:5e:00:53:10,192.168.1.10,laptop-a,24h"]

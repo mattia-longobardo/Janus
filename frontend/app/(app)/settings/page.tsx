@@ -415,7 +415,7 @@ function WindowCard({
       <div className="flex flex-col">
         <Checkbox label="Mute offline and infrastructure alerts" checked={w.mute_alerts} onChange={(e) => set("mute_alerts", e.target.checked)} />
         <Checkbox
-          label="Pause ARP isolation while the gateway reboots"
+          label="Pause enforcement (no DHCP provider writes) while the gateway reboots"
           checked={w.pause_isolation}
           onChange={(e) => set("pause_isolation", e.target.checked)}
         />

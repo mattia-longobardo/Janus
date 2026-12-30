@@ -293,7 +293,8 @@ history and the existing docs.
 1. **Quarantine through DHCP, not through the data path.** Unknown devices lease from a pool whose leases carry no
    router option (`dhcp-option=tag:!known,option:router`), and LAN-only devices get a tag that drops the router.
    *Rejected:* making Janus the gateway or a firewall (single point of failure for the whole LAN), and ARP
-   isolation for now (listed as "Planned" in Settings; `pause_isolation` on maintenance windows is reserved for it).
+   isolation for now (listed as "Planned" in Settings; `pause_isolation` on maintenance windows pauses the DHCP
+   enforcement writes today and would pause ARP isolation too).
    *Limit:* a device that sets a static IP by hand bypasses quarantine; `device.ip_mismatch` and `ip.conflict`
    make it visible.
 2. **Dry-run by default, a runbook for the cutover, and a DHCP identity guard.** The first write to a DHCP server

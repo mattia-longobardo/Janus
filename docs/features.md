@@ -322,7 +322,8 @@ not own, never write a configuration that breaks the provider, and write nothing
   provider's optional `after_sync(db)` hook runs (Pi-hole guest range).
 - Sync mode (`syncmode.py`): `dry-run` (default) or `apply`, stored in setting `sync.mode` (wins over
   `JANUS_SYNC_MODE`); every change logs `sync.mode` with `from`, `to`, `actor`.
-- Worker job `reconcile` (every `JANUS_RECONCILE_INTERVAL_S` = 300 s): resolves the DHCP provider; none → clears an
+- Worker job `reconcile` (every `JANUS_RECONCILE_INTERVAL_S` = 300 s; only plans while a maintenance window with
+  `pause_isolation` runs, F19): resolves the DHCP provider; none → clears an
   open DHCP outage silently; a configuration that cannot be resolved → `infra.down`; then plan (dry-run) or apply.
   A `ProviderError` marks the DHCP role down (`infra.down`, `dhcp.down_since`); success marks it up (`infra.up`).
 - **DHCP identity** (`runtime.record_dhcp_identity`, setting `dhcp.identity` = kind plus URL): when the box holding
@@ -800,7 +801,10 @@ scheduled scans.
 **Behaviour.** `maintenance_windows`: name, start (local `HH:MM`), duration 1-720 min, day mask (Monday = bit 0,
 1-127), enabled, `mute_alerts`, `pause_isolation`. `maintenance.py::Window.occurrences` computes openings in UTC:
 start in local wall-clock time, duration in real time (DST-safe, a start in the skipped hour opens once).
-`alerts_muted`/`muted_seconds` feed F4 and F17; any enabled active window pauses scheduled scans (F13); the worker
+`alerts_muted`/`muted_seconds` feed F4 and F17; any enabled active window pauses scheduled scans (F13);
+`pause_isolation` ("Pause enforcement (no DHCP provider writes) while the gateway reboots",
+`maintenance.enforcement_paused`) makes the worker's reconcile only plan and leaves expired guests on the provider
+until the first reconcile after the window, so no access rule is half-written while the network restarts; the worker
 logs `maintenance.start`/`.end`. Migration 0002 seeds "Router & modem daily reboot" (05:00, 15 min, every day). CRUD
 at `/api/maintenance-windows`; Settings → Maintenance windows (name, start, duration, repeat presets or custom days,
 the two flags, next run); the sidebar shows whether a window is active.
@@ -808,12 +812,12 @@ the two flags, next run); the sidebar shows whether a window is active.
 **Entry points.** `maintenance.py`, `api/maintenance.py`, `worker.py::track_maintenance`; Settings page;
 `components/settings-schedule.ts`, `lib/days.ts`.
 
-**Tests.** `test_maintenance.py`, `test_api_maintenance.py`, `test_worker.py`; frontend
+**Tests.** `test_maintenance.py`, `test_api_maintenance.py`, `test_worker.py`
+(`reconcile_only_plans_while_a_window_pauses_enforcement`); frontend
 `components/settings-schedule.test.ts`, `lib/days.test.ts`.
 
-**Open question.** `pause_isolation` is stored and editable ("Pause ARP isolation while the gateway reboots") but
-nothing reads it: ARP isolation is shown as "Planned" in Settings → Access control. Scans pause in every active
-window regardless of the flags.
+**Open question.** Scans pause in every active window regardless of the flags. ARP isolation is still "Planned"
+in Settings → Access control; when it is built, `pause_isolation` should pause it too.
 
 ---
 
