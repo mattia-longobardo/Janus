@@ -354,9 +354,7 @@ not own, never write a configuration that breaks the provider, and write nothing
 - Nothing is written in `dry-run` by the worker or by approve/block/guest actions.
 - A new DHCP box is never written to before an admin switches to `apply` again.
 
-**Open question.** The backend does not check the user's role for `POST /api/sync/mode` (any signed-in user can
-call it through the proxy); the admin-only rule lives in the UI. This is documented as intended in
-[configuration.md](configuration.md#other-settings); keep it in mind before adding roles to the API.
+Like every write, `POST /api/sync/mode` and `POST /api/sync/apply` need the admin role (F28).
 
 ---
 
@@ -1039,20 +1037,25 @@ depends on `security.py::require_internal`: `503` while `JANUS_INTERNAL_TOKEN` i
 → `lib/proxy.ts::forward`: `401` when not signed in (allowlist included), `403` for cross-site writes
 (`Sec-Fetch-Site`/`Origin` vs the app origin and `AUTH_URL`), `404` for `/api/internal/*` (judged on the raw and
 the resolved path) or a path escaping `/api/`, `400` on malformed encoding, `413` for bodies over 1 MB; it forwards
-only `content-type`/`accept` and returns only `content-type`, `cache-control`, `content-disposition`. Validation
+only `content-type`/`accept` plus `x-janus-user-id`/`x-janus-role` taken from the session (browser values are
+dropped) and returns only `content-type`, `cache-control`, `content-disposition`. Roles: every router also depends
+on `security.py::require_admin_for_writes`: `POST`/`PUT`/`PATCH`/`DELETE` need the `admin` role (better-auth's
+comma-separated list), anything else (`user`, no role) gets `403` "your account is read-only"; reads are open to
+every signed-in user. Non-admin users see a read-only notice on every page (`components/read-only-notice.tsx`). Validation
 errors are returned as `{detail: [{loc, msg, type}]}` (`main.py`). `next.config.ts` sets security headers
 (`nosniff`, `DENY` framing, HSTS, same-origin referrer, permissions policy). `frontend/proxy.ts` (Next.js
 middleware) redirects unsigned pages to `/login?callbackUrl=` and answers `401` JSON for API calls.
 
 **Entry points.** `security.py`, `main.py`, `api/internal.py`; `app/api/[...path]/route.ts`, `lib/proxy.ts`,
-`lib/backend.ts`, `proxy.ts`, `next.config.ts`.
+`lib/backend.ts`, `lib/auth/roles.ts`, `components/read-only-notice.tsx`, `proxy.ts`, `next.config.ts`.
 
-**Tests.** `test_security.py`, `test_api_groups.py` (`requires_internal_token`, `closed_when_token_not_configured`),
+**Tests.** `test_security.py` (`every_write_route_refuses_the_user_role`, role parsing), `test_api_groups.py` (`requires_internal_token`, `closed_when_token_not_configured`),
 `test_api_features.py` (`features_require_the_internal_token`), `test_api_providers.py`
-(`provider_routes_require_the_internal_token`); frontend `lib/proxy.test.ts`, `lib/auth/session-guard.test.ts`.
+(`provider_routes_require_the_internal_token`); frontend `lib/proxy.test.ts`, `lib/auth/session-guard.test.ts`,
+`lib/auth/roles.test.ts`; e2e `security.spec.ts` (read-only user gets `403` and the notice).
 
 **Invariants.** New routers are included with `dependencies=protected` in `main.py`. The browser never reaches
-`/api/internal/*`. No role check exists in the API (see F7).
+`/api/internal/*`. Every write needs the admin role, checked after the token (an outsider always gets `401`).
 
 ---
 

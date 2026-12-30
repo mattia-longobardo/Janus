@@ -1,4 +1,4 @@
-import { backendHeaders } from "@/lib/backend";
+import { backendHeaders, type Caller } from "@/lib/backend";
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const MAX_BODY = 1_000_000;
@@ -12,14 +12,15 @@ export function isCrossSite(req: Request, allowedOrigins: string[]): boolean {
 }
 
 interface ForwardOptions {
-  signedIn: boolean;
+  /** The signed-in user (allowlist already checked), or null. Its role is what FastAPI enforces. */
+  caller: Caller | null;
   backend: string;
   allowedOrigins: string[];
   fetcher?: typeof fetch;
 }
 
 export async function forward(req: Request, path: string[], options: ForwardOptions): Promise<Response> {
-  if (!options.signedIn) return Response.json({ detail: "not signed in" }, { status: 401 });
+  if (!options.caller) return Response.json({ detail: "not signed in" }, { status: 401 });
   if (isCrossSite(req, options.allowedOrigins)) {
     return Response.json({ detail: "cross-site request refused" }, { status: 403 });
   }
@@ -43,7 +44,7 @@ export async function forward(req: Request, path: string[], options: ForwardOpti
   }
   const upstream = await (options.fetcher ?? fetch)(url, {
     method: req.method,
-    headers: backendHeaders(req.headers),
+    headers: backendHeaders(req.headers, options.caller),
     body,
     redirect: "manual",
     cache: "no-store",

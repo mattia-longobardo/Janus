@@ -210,7 +210,6 @@ test("KNOWN BUG F2/F20: the IP plan grid draws every address of a /23", async ({
 });
 
 test("KNOWN BUG F7/F28: a non-admin user cannot change enforcement or settings", async ({ page, baseURL }, info) => {
-  test.fail(true, "the API has no role check; admin-only is a UI rule");
   test.setTimeout(60_000);
   const username = `viewer${tag()}`.slice(0, 30);
   const created = await page.request.post("/api/auth/admin/create-user", {

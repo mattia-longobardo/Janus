@@ -252,9 +252,10 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 
 - **One trust boundary, at the web app.** better-auth signs users in (local password always; OIDC optional, with
   an allowlist re-checked on every request). The Next.js proxy then calls the API with a shared secret. The API
-  trusts that secret completely and has **no notion of users or roles**: "admin only" (users, OIDC providers, the
-  enforcement switch) is enforced in the UI and, for user management, by better-auth's admin plugin plus the
-  server-side last-admin guard.
+  trusts that secret, plus the `x-janus-user-id` / `x-janus-role` headers the proxy sets from the session
+  (always overwriting what the browser sent). Every write (`POST`/`PUT`/`PATCH`/`DELETE`) needs the `admin` role
+  (`security.py::require_admin_for_writes`, deny by default: no role is read-only); the `user` role can only read.
+  User management is enforced by better-auth's admin plugin plus the server-side last-admin guard.
 - **The API is not reachable from the network.** It binds `127.0.0.1` inside the `janus` container; the browser
   can reach only the proxied routes, never `/api/internal/*`; writes must be same-origin; bodies are capped at 1 MB.
 - **Secrets at rest** (provider passwords, OIDC client secrets, Gotify token, SMTP password) are Fernet-encrypted
@@ -333,8 +334,10 @@ history and the existing docs.
     `dhcp-range=tag:guest,...` line, leaving Pi-hole's own quarantine range untouched, verified with dnsmasq 2.92 in
     `backend/tests/spikes/dnsmasq_guest/`. *Rejected:* variant B (tagging the quarantine range too), which works but
     would make Janus own both ranges and replace Pi-hole's own.
-16. **No roles in the API.** The API trusts the internal token; admin-only actions are a UI rule
-    ([configuration.md](configuration.md#other-settings)). Adding roles would mean forwarding the user to FastAPI;
-    treat it as a deliberate gap, not an accident.
+16. **Roles enforced by the API, by HTTP method.** The proxy forwards the session's user id and role; FastAPI
+    refuses every write without the `admin` role (`403`), so `user` is read-only. A per-method rule on every
+    protected router is deny-by-default: a new write route is admin-only without anyone remembering it.
+    *Rejected:* a per-endpoint `require_admin` list (easy to forget on a new route) and keeping roles a UI rule
+    (any second user was an admin in practice, PERS-1090 SEC-01).
 17. **Local identification only.** Vendors from the offline IEEE file, identity from passive announcements, DNS
     from the provider's log: no device data leaves the LAN.

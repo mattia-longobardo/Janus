@@ -50,7 +50,7 @@ class ModeIn(BaseModel):
 @router.post("/mode")
 def sync_mode(body: ModeIn, db: Session = Depends(get_db),
               dhcp: DhcpRef | None = Depends(get_dhcp)) -> dict[str, Any]:
-    """Provider-neutral enforcement switch; the UI shows it to admins only (the API trusts the internal token)."""
+    """Provider-neutral enforcement switch (admin only, like every write: `require_admin_for_writes`)."""
     if body.mode == "apply" and dhcp is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "no DHCP provider with reservations: cannot enforce")
     if body.mode == "apply":
