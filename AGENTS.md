@@ -59,6 +59,7 @@ All commands from the repository root unless stated. Never print or commit the v
 | Frontend tests | `cd frontend && npm test` | vitest + Testing Library, jsdom |
 | Frontend type check | `cd frontend && npx tsc --noEmit` | there is no ESLint config: the type check is the lint |
 | Frontend build | `cd frontend && npm run build` | Next.js standalone output |
+| End-to-end (Playwright) | `cd frontend && npm run build && JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e` | starts a throwaway app (API :18000, web :13000, no network provider) on a database it **wipes** (use `janus_test`), seeds it through the importer and the sentinel recorder; 5 viewports (1440, 1280, 768, 390, 360); known bugs are `test.fail()` |
 | Compose check | `docker compose config -q` | only when `docker-compose.yml` changes |
 | Image + deploy | `make deploy` = `flock -n /var/lock/deploy-janus.lock docker compose up -d --build --wait` | migrations run at start in the `janus` container; see [docs/operations.md](docs/operations.md) |
 

@@ -1102,7 +1102,8 @@ formatted in the configured zone and format (`lib/format.ts`). Theme: system/lig
 rolled-back transaction. `test_repo_hygiene.py` fails when a tracked file contains a MAC outside the documentation
 ranges `00:00:5E:00:53:xx` / `02:00:5E:00:53:xx`. `test_migrations.py` checks that migrations match the models.
 
-**Tests.** `test_no_network.py`, `test_repo_hygiene.py`, `test_migrations.py`.
+**Tests.** `test_no_network.py`, `test_repo_hygiene.py`, `test_migrations.py`. End-to-end: `frontend/e2e/` (Playwright, see AGENTS.md) drives every page and the main flows on desktop,
+tablet and mobile viewports against a local instance without a network provider.
 
 ---
 
