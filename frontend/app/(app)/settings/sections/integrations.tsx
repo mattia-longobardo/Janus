@@ -17,7 +17,7 @@ type Draft = {
 const EMPTY: Draft = { gotify: {}, email: {} };
 
 function Heading({ name, ready }: { name: string; ready: boolean }) {
-  return <h3 className="text-[15px] font-semibold">{`${name} · ${ready ? "ready" : "not configured"}`}</h3>;
+  return <h3 className="text-[15px] font-semibold">{`${name}: ${ready ? "ready" : "not configured"}`}</h3>;
 }
 
 // Drop keys the user left untouched (or set back to the stored value), so only real edits are sent.

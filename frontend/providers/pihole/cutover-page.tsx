@@ -53,7 +53,7 @@ export function CutoverPage() {
 
   return (
     <>
-      <PageHeader title="DHCP cutover" subtitle="Pi-hole · readiness checks" />
+      <PageHeader title="DHCP cutover" subtitle="Pi-hole readiness checks." />
       <Card className="flex flex-col gap-3 px-6 py-[22px]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span className="flex flex-col gap-0.5">

@@ -60,12 +60,13 @@ describe("ApproveForm", () => {
     expect(body.access).toBe("lan_only");
   });
 
-  it("blocks when Block is chosen", async () => {
+  it("blocks with the Block button after confirming", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(200, { device: { ...device, access: "blocked" }, enforcement: "dry-run" }));
     const onBlocked = vi.fn();
     render(<ApproveForm device={device} groups={groups} onApproved={vi.fn()} onBlocked={onBlocked} />);
-    await userEvent.click(screen.getByLabelText("Block"));
-    await userEvent.click(screen.getByRole("button", { name: "Block device" }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    expect(screen.queryByRole("radio", { name: "Block" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Block" }));
     await waitFor(() => expect(onBlocked).toHaveBeenCalled());
     expect(String(fetchSpy.mock.calls[0][0])).toBe("/api/devices/dev-1/block");
   });

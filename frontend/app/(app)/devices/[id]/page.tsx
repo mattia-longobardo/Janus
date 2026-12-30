@@ -10,7 +10,7 @@ import { InfoCard, InfoRow, StatCard } from "@/components/device-info";
 import { HealthBanner } from "@/components/health";
 import { adviceList, riskLevel, sortServices } from "@/components/device-security";
 import { EventList } from "@/components/event-list";
-import { Button, Card, Field, IconTile, Notice, StatusDot, inputClass } from "@/components/ui";
+import { Button, Card, Field, IconTile, Led, Notice, SkeletonRows, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { deleteDevice } from "@/lib/delete-device";
 import { useFeatures } from "@/lib/features";
@@ -62,7 +62,7 @@ export default function DevicePage() {
   const groups = groupsRes.data ?? [];
 
   if (deviceRes.error) return <Notice tone="error">{deviceRes.error}</Notice>;
-  if (!device) return <p className="text-muted">Loading…</p>;
+  if (!device) return <Card className="min-h-[480px]"><SkeletonRows rows={8} label="Loading the device" /></Card>;
   const group = groups.find((g) => g.id === device.group_id);
   const { Icon, color } = deviceLook(device, groups, guestLook(features));
   const services = sortServices(servicesRes.data ?? []);
@@ -114,23 +114,23 @@ export default function DevicePage() {
       </Link>
       <header className="flex flex-wrap items-end justify-between gap-6">
         <div className="flex min-w-0 items-center gap-4">
-          <IconTile Icon={Icon} color={color} size={56} />
+          <IconTile Icon={Icon} color={color} size={52} />
           <div className="flex min-w-0 flex-col gap-1.5">
             <h1 className="break-words font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">{device.name}</h1>
-            <div className="flex flex-wrap items-center gap-2.5 text-[13px] text-muted">
-              <span className="flex items-center gap-1.5">
-                <StatusDot online={device.online} />
-                {device.online ? "Online" : `Offline · seen ${relativeTime(device.last_seen)}`}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-text2">
+              <span className="flex items-center gap-2">
+                <Led state={device.access === "pending" ? "wait" : device.access === "blocked" ? "bad" : device.online ? "on" : "off"} />
+                {device.online ? "Online" : `Offline, seen ${relativeTime(device.last_seen)}`}
               </span>
-              <span className={clsx("font-mono", mismatch && "text-bad")}>{(mismatch ? device.last_ip : device.static_ip ?? device.last_ip) ?? "no IP"}</span>
-              <span className="font-mono">{device.mac ?? "no MAC"}</span>
+              <span className={clsx("whitespace-nowrap font-mono", mismatch && "text-bad")}>{(mismatch ? device.last_ip : device.static_ip ?? device.last_ip) ?? "no IP"}</span>
+              <span className="whitespace-nowrap font-mono">{device.mac ?? "no MAC"}</span>
               <span
                 className={clsx(
-                  "rounded-full border px-2.5 py-0.5",
+                  "rounded-md border px-2 py-0.5",
                   device.access === "blocked" ? "border-bad text-bad" : device.access === "pending" ? "border-accent-line text-accent-text" : "border-line2",
                 )}
               >
-                {group?.name ?? "No group"} · {ACCESS_LABELS[device.access]}
+                {group?.name ?? "No group"}, {ACCESS_LABELS[device.access]}
               </span>
             </div>
           </div>
@@ -139,7 +139,7 @@ export default function DevicePage() {
           {device.access === "pending" ? (
             <Link
               href={`/pending#${device.id}`}
-              className="inline-flex h-11 items-center rounded-lg border border-accent bg-accent px-[18px] text-sm font-semibold text-accent-ink"
+              className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink"
             >
               Approve…
             </Link>
@@ -209,7 +209,7 @@ export default function DevicePage() {
       <div className={clsx("grid grid-cols-2 gap-4", dnsLog ? "lg:grid-cols-4" : "lg:grid-cols-3")}>
         <StatCard label="Risk" value={risk} tone={RISK_TONE[risk]} note={`${risky.length} finding${risky.length === 1 ? "" : "s"}`} />
         <StatCard label="Open ports" value={services.length} note={device.last_scan_at ? `last scan ${when(device.last_scan_at)}` : "not scanned yet"} />
-        <StatCard label="Risky services" value={risky.length} tone={risky.length ? "text-bad" : "text-ok"} note={mutedCount ? `${mutedCount} muted · no alerts` : "telnet, FTP, VNC, databases, UPnP…"} />
+        <StatCard label="Risky services" value={risky.length} tone={risky.length ? "text-bad" : "text-ok"} note={mutedCount ? `${mutedCount} muted, no alerts` : "telnet, FTP, VNC, databases, UPnP…"} />
         {dnsLog && (
           <StatCard
             label="DNS queries 24 h"
@@ -223,8 +223,8 @@ export default function DevicePage() {
       <section className="rounded-[14px] border border-line bg-card px-6 py-5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h2 className="text-base font-medium">Open ports</h2>
-          <span className="font-mono text-xs text-muted">
-            nmap -sV · {group?.scan_enabled ? `every ${group.scan_interval_hours} h for ${group.name}` : "manual scans only"}
+          <span className="text-xs text-text2">
+            {group?.scan_enabled ? `Scanned every ${group.scan_interval_hours} h for ${group.name}` : "Manual scans only"}
           </span>
         </div>
         {services.length === 0 ? (
@@ -239,13 +239,13 @@ export default function DevicePage() {
                   </span>
                   <span>
                     {s.service ?? "unknown"}
-                    {s.version ? <span className="text-muted"> · {s.version}</span> : null}
+                    {s.version ? <span className="text-text2"> {s.version}</span> : null}
                   </span>
                   <span className="text-muted">{s.risk_reason ?? (s.risk === "none" ? "No known risk" : "")}</span>
                   <span
                     className={clsx(
                       "text-xs font-semibold",
-                      s.muted ? "text-faint line-through" : s.risk === "high" ? "text-bad" : s.risk === "warning" ? "text-accent-text" : "text-muted",
+                      s.muted ? "text-text2 line-through" : s.risk === "high" ? "text-bad" : s.risk === "warning" ? "text-accent-text" : "text-muted",
                     )}
                     title={s.muted ? "Muted: no alerts" : undefined}
                   >
@@ -257,8 +257,8 @@ export default function DevicePage() {
                       onClick={() => void toggleMute(s)}
                       aria-label={`${s.muted ? "Unmute" : "Mute alerts for"} port ${s.port}/${s.proto}`}
                       className={clsx(
-                        "inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium",
-                        s.muted ? "border-accent-line bg-accent-soft text-accent-text" : "border-line2 text-muted hover:text-text",
+                        "inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium",
+                        s.muted ? "border-line2 bg-card2 text-text" : "border-line2 text-text2 hover:text-text",
                       )}
                     >
                       {s.muted ? <BellOff className="size-3.5" aria-hidden /> : <Bell className="size-3.5" aria-hidden />}
@@ -279,7 +279,7 @@ export default function DevicePage() {
           <ul className="flex flex-col gap-3">
             {adviceList(device, services, settings.scan_window).map((tip) => (
               <li key={tip} className="grid grid-cols-[14px_1fr] gap-2.5 text-sm text-text2">
-                <span className="mt-1.5 size-2 rounded-full bg-accent" aria-hidden />
+                <span className="led mt-1.5" aria-hidden />
                 {tip}
               </li>
             ))}
@@ -318,8 +318,8 @@ function DnsCard({ device }: { device: Device }) {
       {dnsRes.error && <p className="mt-3 text-sm text-bad">{dnsRes.error}</p>}
       {dns && (
         <>
-          <p className="mt-3 font-mono text-xs text-faint">
-            {dns.total} queries · {dns.blocked} blocked{dns.truncated ? ` · top domains from the latest ${dns.sampled}` : ""}
+          <p className="mt-3 text-xs text-text2">
+            {dns.total} queries, {dns.blocked} blocked{dns.truncated ? `; top domains from the latest ${dns.sampled}` : ""}
           </p>
           <ul className="mt-1">
             {dns.domains.slice(0, 15).map((d) => (

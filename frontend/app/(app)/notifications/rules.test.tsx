@@ -41,20 +41,20 @@ describe("RulesTable priority", () => {
     render(<RulesTable rules={[rule]} onChange={onChange} channels={["email", "gotify"]} />);
     const select = screen.getByRole("combobox", { name: "Known device offline Gotify priority" }) as HTMLSelectElement;
     expect(select.value).toBe("5");
-    expect(screen.getByRole("option", { name: "5 · normal (default)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "5, normal (default)" })).toBeTruthy();
     await userEvent.selectOptions(select, "9");
     expect(onChange).toHaveBeenCalledWith({ ...rule, priority: 9 });
   });
 
   it("marks custom priorities and disables the select when Gotify is off", () => {
     const { rerender } = render(<RulesTable rules={[{ ...rule, priority: 9 }]} onChange={vi.fn()} channels={["email", "gotify"]} />);
-    expect(screen.getByText("custom · default 5")).toBeTruthy();
+    expect(screen.getByText("custom, default 5")).toBeTruthy();
     rerender(<RulesTable rules={[{ ...rule, gotify: false }]} onChange={vi.fn()} channels={["email", "gotify"]} />);
     expect((screen.getByRole("combobox", { name: "Known device offline Gotify priority" }) as HTMLSelectElement).disabled).toBe(true);
   });
 
   it("names the Gotify priority bands", () => {
-    expect([0, 2, 4, 8, 10].map(priorityLabel)).toEqual(["0 · silent", "2 · low", "4 · normal", "8 · high", "10 · max"]);
+    expect([0, 2, 4, 8, 10].map(priorityLabel)).toEqual(["0, silent", "2, low", "4, normal", "8, high", "10, max"]);
   });
 });
 

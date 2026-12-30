@@ -179,7 +179,7 @@ export default function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        subtitle="general · maintenance · network · access control"
+        subtitle="General, maintenance, network and access control."
         actions={
           <Button variant="primary" disabled={!dirty || busy} onClick={() => void save()}>
             {dirty ? "Save" : "Saved"}
@@ -270,13 +270,13 @@ export default function SettingsPage() {
                   title="Quarantine unknown devices"
                   detail={
                     applying
-                      ? `Pool .${q.quarantine_start.split(".")[3]}–.${q.quarantine_end.split(".")[3]} · no gateway`
+                      ? `Pool .${q.quarantine_start.split(".")[3]}–.${q.quarantine_end.split(".")[3]}, no gateway`
                       : "dry-run — enforced after the DHCP cutover"
                   }
                   on={applying}
                 />
               )}
-              <StatusRow title="ARP isolation" detail="Planned · also cuts off devices that set a manual static IP" on={false} />
+              <StatusRow title="ARP isolation" detail="Planned; also cuts off devices that set a manual static IP" on={false} />
               <StatusRow
                 title="Enforcement"
                 detail={
@@ -350,8 +350,8 @@ function WindowCard({
             maxLength={64}
             onChange={(e) => set("name", e.target.value)}
           />
-          <span className="font-mono text-xs text-faint">
-            {describeDays(w.days).toLowerCase()} · next: {w.enabled ? nextRun(w.days, w.start_time, timezone) : "disabled"}
+          <span className="text-xs text-text2">
+            {describeDays(w.days).toLowerCase()}, next: {w.enabled ? nextRun(w.days, w.start_time, timezone) : "disabled"}
           </span>
         </span>
         <Checkbox aria-label="Window enabled" checked={w.enabled} onChange={(e) => set("enabled", e.target.checked)} />

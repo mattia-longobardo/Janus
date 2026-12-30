@@ -49,7 +49,7 @@ export function EnforcementSwitch({ mode, hasDhcp, onChanged }: { mode: Mode; ha
       ) : plan ? (
         <div className="flex flex-col gap-2 rounded-lg border border-line2 p-3 text-sm">
           <span>
-            Apply now: {plan.to_add.length} to add · {plan.to_remove.length} to remove · {plan.failed.length} failed
+            Apply now: {plan.to_add.length} to add, {plan.to_remove.length} to remove, {plan.failed.length} failed
           </span>
           <span className="text-xs text-muted">Janus will write these reservations to the DHCP provider and keep it in sync.</span>
           <div className="flex gap-2">

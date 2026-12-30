@@ -30,3 +30,11 @@ describe("describeEvent", () => {
     expect(describeEvent(input)).toBe(expected);
   });
 });
+
+describe("describeEvent with an incomplete payload", () => {
+  it("never prints undefined", () => {
+    expect(describeEvent({ type: "device.approved", payload: {} })).toBe("Device approved");
+    expect(describeEvent({ type: "guest.added", payload: null as unknown as Record<string, unknown> })).toBe("Guest added");
+    expect(describeEvent({ type: "device.blocked", payload: { name: "TV" } })).toBe("Blocked TV");
+  });
+});

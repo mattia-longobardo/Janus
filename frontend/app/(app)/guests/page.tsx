@@ -4,7 +4,8 @@ import { Plus } from "lucide-react";
 import { Fragment, useState, type FormEvent } from "react";
 
 import { GuestExpiry } from "@/components/guest-expiry";
-import { Badge, Button, Card, Field, Notice, PageHeader, StatusDot, inputClass } from "@/components/ui";
+import { RowMenu } from "@/components/row-menu";
+import { Badge, Button, Card, EmptyState, Field, Led, Notice, PageHeader, SkeletonRows, TH, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useFeatures } from "@/lib/features";
 import { formatDateTime } from "@/lib/format";
@@ -13,6 +14,7 @@ import { hasCapability } from "@/lib/provider-status";
 import { useSettings } from "@/lib/settings-context";
 import type { ExpiryInput, Guest, GuestRules } from "@/lib/types";
 import { useNow } from "@/lib/use-now";
+import { useNarrow } from "@/lib/use-media";
 import { useResource } from "@/lib/use-resource";
 
 type Message = { tone: "success" | "error"; text: string };
@@ -27,6 +29,7 @@ export default function GuestsPage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<Message>();
   const guests = sortGuests(guestsRes.data ?? []);
+  const narrow = useNarrow();
   const online = guests.filter((g) => g.online).length;
   // Without a pool a provider with a quarantine range hands guests a quarantine address, which has no gateway.
   const poolMissing = features?.guests?.pool === false && hasCapability(features, "dhcp", "quarantine");
@@ -42,6 +45,19 @@ export default function GuestsPage() {
     }
   }
 
+  const actions = (g: Guest) => (
+    <RowMenu
+      label={`Actions for ${g.name}`}
+      items={[
+        { label: `Change expiry for ${g.name}`, onSelect: () => setEditing(editing === g.id ? null : g.id) },
+        { label: `Remove ${g.name}`, danger: true, onSelect: () => void remove(g) },
+      ]}
+    />
+  );
+  const changeExpiry = (g: Guest) => (
+    <ChangeExpiry guest={g} rules={rulesRes.data} onDone={done} onCancel={() => setEditing(null)} onError={(text) => setNotice({ tone: "error", text })} />
+  );
+
   async function done(text: string) {
     setNotice({ tone: "success", text });
     setAdding(false);
@@ -53,7 +69,11 @@ export default function GuestsPage() {
     <>
       <PageHeader
         title="Guests"
-        subtitle={`${guests.length} guest${guests.length === 1 ? "" : "s"} · ${online} online · no fixed IP, removed when they expire`}
+        subtitle="No fixed IP; each guest is removed when it expires."
+        facts={[
+          { label: "Guests", value: guests.length, mono: true },
+          { label: "Online", value: online, mono: true },
+        ]}
         actions={
           <Button variant="primary" onClick={() => setAdding(true)}>
             <Plus className="size-4" aria-hidden />
@@ -67,16 +87,36 @@ export default function GuestsPage() {
       {adding && (
         <AddGuest rules={rulesRes.data} onDone={done} onCancel={() => setAdding(false)} onError={(text) => setNotice({ tone: "error", text })} />
       )}
-      <Card className="overflow-hidden">
-        {!guestsRes.loading && guests.length === 0 ? (
-          <p className="p-8 text-center text-sm text-muted">No guests. Add one by MAC, or approve a pending device as a guest.</p>
+      <Card className="min-w-0 overflow-hidden">
+        {guestsRes.loading && guests.length === 0 ? (
+          <SkeletonRows rows={4} label="Loading guests" />
+        ) : guests.length === 0 ? (
+          <EmptyState title="No guests">Add one by MAC, or approve a pending device as a guest.</EmptyState>
+        ) : narrow ? (
+          // Phones: one block per guest, IP in view, actions behind the row menu (bug #4: the table spilled 350 px).
+          <ul aria-label="Guests">
+            {guests.map((g) => (
+              <li key={g.id} className="border-b border-line last:border-0">
+                <div className="grid min-h-[60px] grid-cols-[8px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 py-2 pl-4 pr-2">
+                  <Led state={g.online ? "on" : "off"} label={g.online ? "Online" : "Offline"} />
+                  <span className="truncate font-medium">{g.name}</span>
+                  <span className="whitespace-nowrap font-mono text-[13px]">{g.last_ip ?? "no IP"}</span>
+                  <span className="row-span-2">{actions(g)}</span>
+                  <span className="col-start-2 col-end-4 truncate text-[13px] text-text2">
+                    Expires {describeExpiry(g, new Date(now), settings.time_format, settings.timezone)}
+                  </span>
+                </div>
+                {editing === g.id && <div className="border-t border-line bg-card2 px-4 py-3">{changeExpiry(g)}</div>}
+              </li>
+            ))}
+          </ul>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-sm [&_td]:whitespace-nowrap">
+            <table className="w-full min-w-[760px] text-sm [&_td]:whitespace-nowrap">
               <thead>
-                <tr className="border-b border-line text-left text-xs text-faint">
-                  {["Name", "MAC", "Last IP", "Online", "Guest since", "Expires"].map((label) => (
-                    <th key={label} scope="col" className="px-4 py-3 font-medium">
+                <tr className="border-b border-line">
+                  {["Name", "MAC", "Last IP", "Status", "Guest since", "Expires"].map((label) => (
+                    <th key={label} scope="col" className={TH}>
                       {label}
                     </th>
                   ))}
@@ -88,17 +128,17 @@ export default function GuestsPage() {
               <tbody>
                 {guests.map((g) => (
                   <Fragment key={g.id}>
-                    <tr className="border-b border-row">
+                    <tr className="border-b border-line hover:bg-card2">
                       <td className="px-4 py-2.5 font-medium">{g.name}</td>
-                      <td className="px-4 py-2.5 font-mono text-[13px] text-muted">{g.mac ?? "—"}</td>
-                      <td className="px-4 py-2.5 font-mono text-[13px]">{g.last_ip ?? "—"}</td>
+                      <td className="px-4 py-2.5 font-mono text-[13px] text-text2">{g.mac ?? "no MAC"}</td>
+                      <td className="px-4 py-2.5 font-mono text-[13px]">{g.last_ip ?? "no IP"}</td>
                       <td className="px-4 py-2.5">
                         <span className="flex items-center gap-2 text-text2">
-                          <StatusDot online={g.online} />
+                          <Led state={g.online ? "on" : "off"} />
                           {g.online ? "Online" : "Offline"}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-faint">{formatDateTime(g.guest_since, settings.timezone, settings.time_format)}</td>
+                      <td className="px-4 py-2.5 text-[13px] text-text2">{formatDateTime(g.guest_since, settings.timezone, settings.time_format)}</td>
                       <td className="px-4 py-2.5">
                         <span
                           className="flex items-center gap-2"
@@ -109,32 +149,12 @@ export default function GuestsPage() {
                           {g.expiry_source === "inactive" && <Badge>if idle</Badge>}
                         </span>
                       </td>
-                      <td className="px-4 py-1.5 text-right">
-                        <span className="inline-flex gap-2">
-                          <Button
-                            className="h-9"
-                            aria-label={`Change expiry for ${g.name}`}
-                            aria-expanded={editing === g.id}
-                            onClick={() => setEditing(editing === g.id ? null : g.id)}
-                          >
-                            Change expiry
-                          </Button>
-                          <Button variant="danger" className="h-9" aria-label={`Remove ${g.name}`} onClick={() => void remove(g)}>
-                            Remove
-                          </Button>
-                        </span>
-                      </td>
+                      <td className="px-2 py-1 text-right">{actions(g)}</td>
                     </tr>
                     {editing === g.id && (
-                      <tr className="border-b border-row bg-card2">
+                      <tr className="border-b border-line bg-card2">
                         <td colSpan={7} className="px-4 py-3">
-                          <ChangeExpiry
-                            guest={g}
-                            rules={rulesRes.data}
-                            onDone={done}
-                            onCancel={() => setEditing(null)}
-                            onError={(text) => setNotice({ tone: "error", text })}
-                          />
+                          {changeExpiry(g)}
                         </td>
                       </tr>
                     )}
@@ -146,7 +166,7 @@ export default function GuestsPage() {
         )}
       </Card>
       {guests.some((g) => g.expiry_source === "inactive") && (
-        <p className="mt-3 text-xs text-faint">&ldquo;if idle&rdquo;: the date moves forward while the guest stays active.</p>
+        <p className="mt-3 text-xs text-text2">&ldquo;if idle&rdquo;: the date moves forward while the guest stays active.</p>
       )}
     </>
   );

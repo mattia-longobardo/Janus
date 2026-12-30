@@ -25,7 +25,7 @@ const PRIORITIES = Array.from({ length: 11 }, (_, n) => n);
 
 export function priorityLabel(priority: number): string {
   const name = priority === 0 ? "silent" : priority <= 3 ? "low" : priority <= 7 ? "normal" : priority <= 9 ? "high" : "max";
-  return `${priority} · ${name}`;
+  return `${priority}, ${name}`;
 }
 const HEAD = "text-center text-xs font-medium text-faint";
 
@@ -78,7 +78,7 @@ export function RulesTable({ rules, channels, onChange }: { rules: Rule[]; chann
                 ))}
               </select>
               {rule.priority !== rule.default_priority && rule.gotify && (
-                <span className="text-center text-[11px] text-accent-text">custom · default {rule.default_priority}</span>
+                <span className="text-center text-[11px] text-accent-text">custom, default {rule.default_priority}</span>
               )}
             </span>
           )}

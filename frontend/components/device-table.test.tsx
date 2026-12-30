@@ -37,9 +37,11 @@ describe("DeviceTable", () => {
     const onDelete = vi.fn();
     const device = makeDevice({ id: "d1", name: "OLD_TV" });
     const { rerender } = render(<DeviceTable devices={[device]} groups={[makeGroup()]} />);
-    expect(screen.queryByRole("button", { name: "Delete OLD_TV" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actions for OLD_TV" })).toBeNull();
     rerender(<DeviceTable devices={[device]} groups={[makeGroup()]} onDelete={onDelete} />);
-    await userEvent.click(screen.getByRole("button", { name: "Delete OLD_TV" }));
+    // Delete sits behind the row menu, never one stray click away.
+    await userEvent.click(screen.getByRole("button", { name: "Actions for OLD_TV" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete OLD_TV" }));
     expect(onDelete).toHaveBeenCalledWith(device);
   });
 
@@ -57,7 +59,7 @@ describe("DeviceTable", () => {
     expect(screen.getByRole("columnheader", { name: /Name/ }).getAttribute("aria-sort")).toBe("ascending");
     await userEvent.click(screen.getByRole("button", { name: /^Name/ }));
     expect(names()).toEqual(["TV", "printer", "LAPTOP"]);
-    await userEvent.click(screen.getByRole("button", { name: /^Static IP/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^IP/ }));
     expect(names()).toEqual(["LAPTOP", "printer", "TV"]);
   });
 

@@ -26,7 +26,7 @@ it("shows the plan summary and switches to apply only after confirmation", async
   render(<EnforcementSwitch mode="dry-run" hasDhcp onChanged={onChanged} />);
   await userEvent.click(screen.getByRole("button", { name: "Switch to apply…" }));
   expect(api.get).toHaveBeenCalledWith("/sync/plan");
-  expect(await screen.findByText(/2 to add · 1 to remove · 0 failed/)).toBeTruthy();
+  expect(await screen.findByText(/2 to add, 1 to remove, 0 failed/)).toBeTruthy();
   expect(post).not.toHaveBeenCalled();
   await userEvent.click(screen.getByRole("button", { name: "Confirm apply" }));
   expect(post).toHaveBeenCalledWith("/sync/mode", { mode: "apply" });

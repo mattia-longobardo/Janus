@@ -59,7 +59,8 @@ describe("GuestsPage", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const del = vi.spyOn(api, "del").mockResolvedValue(undefined);
     render(<GuestsPage />);
-    await userEvent.click(await screen.findByRole("button", { name: "Remove Anna phone" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for Anna phone" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Remove Anna phone" }));
     expect(confirm).toHaveBeenCalledWith("Remove Anna phone? If it is still connected it will show up again in Pending.");
     expect(del).toHaveBeenCalledWith("/guests/g1");
   });
@@ -76,7 +77,8 @@ describe("GuestsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save guest" }));
     await waitFor(() => expect(post).toHaveBeenCalledWith("/guests", { mac: "00:00:5E:00:53:30", name: "Dan watch", expires_in_hours: 2 }));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Change expiry for Bob laptop" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Actions for Bob laptop" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Change expiry for Bob laptop" }));
     await userEvent.click(screen.getByRole("button", { name: "1 week" }));
     await userEvent.click(screen.getByRole("button", { name: "Save expiry" }));
     await waitFor(() => expect(patch).toHaveBeenCalledWith("/guests/g2", { expires_in_hours: 168 }));

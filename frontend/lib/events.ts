@@ -16,7 +16,19 @@ function serviceName(p: Record<string, any>): string {
   return p.provider ? `${p.provider} ${name}` : name;
 }
 
+// A payload recorded by an older version (or incomplete test data) can miss fields: the log never prints "undefined",
+// it falls back to the event type in words.
 export function describeEvent(event: Pick<EventItem, "type" | "payload">): string {
+  const text = describeRaw({ ...event, payload: event.payload ?? {} });
+  return /\b(undefined|null|NaN)\b/.test(text) ? fallbackText(event.type) : text;
+}
+
+function fallbackText(type: string): string {
+  const words = type.replace(/[._]/g, " ").trim();
+  return words ? words[0].toUpperCase() + words.slice(1) : "Event";
+}
+
+function describeRaw(event: Pick<EventItem, "type" | "payload">): string {
   const p = event.payload as Record<string, any>;
   switch (event.type) {
     case "device.new":

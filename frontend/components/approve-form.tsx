@@ -12,12 +12,12 @@ import { lanOnlyAllowed } from "@/lib/provider-status";
 import type { Access, Approval, Device, ExpiryInput, Group, Guest, GuestRules } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 
-type Choice = Extract<Access, "authorized" | "lan_only" | "blocked">;
+type Choice = Extract<Access, "authorized" | "lan_only">;
 
+// One flow: pick the access for an approval here; blocking is its own button, never a third radio (it duplicated it).
 const CHOICES: { value: Choice; label: string; hint: string }[] = [
   { value: "authorized", label: "Full network", hint: "Static DHCP reservation, normal DNS and gateway" },
   { value: "lan_only", label: "LAN only", hint: "No gateway: reaches home devices, never the internet" },
-  { value: "blocked", label: "Block", hint: "No valid lease; every attempt is logged" },
 ];
 
 function octet(ip: string): string {
@@ -70,6 +70,7 @@ export function ApproveForm({
   }, [groupId]);
 
   async function block() {
+    if (!window.confirm(`Block ${device.name}? It gets no valid lease and every attempt is logged.`)) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -104,7 +105,6 @@ export function ApproveForm({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (choice === "blocked") return block();
     if (groupId === "") return;
     setBusy(true);
     setError(undefined);
@@ -129,7 +129,7 @@ export function ApproveForm({
         </label>
         <label className="flex flex-col gap-2">
           <span className="text-[13px] font-medium text-text2">Group</span>
-          <select className={inputClass} value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} required={choice !== "blocked"}>
+          <select className={inputClass} value={groupId} onChange={(e) => setGroupId(Number(e.target.value))} required>
             <option value="" disabled>
               Choose a group…
             </option>
@@ -158,9 +158,9 @@ export function ApproveForm({
             Next free
           </Button>
         </div>
-        <span className="text-xs text-faint">
+        <span className="text-xs text-text2">
           {group
-            ? `${group.name} range ${octet(group.range_start)}–${octet(group.range_end)} · ${group.device_count} device${group.device_count === 1 ? "" : "s"} in the group`
+            ? `${group.name} range ${octet(group.range_start)}–${octet(group.range_end)}, ${group.device_count} device${group.device_count === 1 ? "" : "s"} in the group`
             : "The address comes from the group's range."}
         </span>
       </div>
@@ -170,30 +170,30 @@ export function ApproveForm({
           <label
             key={option.value}
             className={clsx(
-              "flex cursor-pointer items-start gap-3 rounded-[10px] border p-[13px]",
-              choice === option.value ? "border-accent bg-accent-soft" : "border-line2",
+              "flex cursor-pointer items-start gap-3 rounded-[10px] border p-3",
+              choice === option.value ? "border-text2 bg-card2" : "border-line2",
             )}
           >
             <input
               type="radio"
               name={`access-${device.id}`}
-              className="mt-[3px] size-[18px] accent-[var(--accent)]"
+              className="mt-0.5 size-6 accent-[var(--text)]"
               checked={choice === option.value}
               onChange={() => setAccess(option.value)}
               aria-label={option.label}
             />
             <span className="flex flex-col gap-[3px]">
-              <span className="text-[15px] font-semibold">{option.label}</span>
-              <span className="text-[13px] text-muted">{option.hint}</span>
+              <span className="text-[15px] font-medium">{option.label}</span>
+              <span className="text-[13px] text-text2">{option.hint}</span>
             </span>
           </label>
         ))}
       </fieldset>
       {asGuest && (
-        <div className="flex flex-col gap-3 rounded-[10px] border border-accent bg-accent-soft p-[13px]">
+        <div className="flex flex-col gap-3 rounded-[10px] border border-line2 bg-card2 p-3">
           <span className="flex flex-col gap-[3px]">
-            <span className="text-[15px] font-semibold">Guest</span>
-            <span className="text-[13px] text-muted">Internet access from the guest pool, no fixed IP. Removed when it expires.</span>
+            <span className="text-[15px] font-medium">Guest</span>
+            <span className="text-[13px] text-text2">Internet access from the guest pool, no fixed IP. Removed when it expires.</span>
           </span>
           <GuestExpiry rules={rules} onChange={setExpiry} />
           <div className="flex flex-wrap justify-end gap-3">
@@ -212,16 +212,16 @@ export function ApproveForm({
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-5">
-        <Button variant="danger" disabled={busy} onClick={() => void block()}>
-          Reject and block
+        <Button variant="danger" className="sm:mr-auto" disabled={busy} onClick={() => void block()}>
+          Block
         </Button>
         {features?.guests?.enabled && !asGuest && (
           <Button disabled={busy} onClick={() => openGuest(true)}>
             Approve as guest
           </Button>
         )}
-        <Button type="submit" variant="primary" disabled={busy || (choice !== "blocked" && groupId === "")}>
-          {choice === "blocked" ? "Block device" : "Approve and assign IP"}
+        <Button type="submit" variant="primary" disabled={busy || groupId === ""} title={groupId === "" ? "Choose a group first" : undefined}>
+          Approve and assign IP
         </Button>
       </div>
     </form>

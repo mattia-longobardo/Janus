@@ -168,9 +168,9 @@ export function GuestEditor({
       <form onSubmit={save} noValidate className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-medium">Guests</h2>
-          <span className="font-mono text-xs text-faint">
+          <span className="text-xs text-text2">
             {guests.length} guest{guests.length === 1 ? "" : "s"}
-            {usage && ` · ${usage.used}/${usage.total} IPs used`}
+            {usage && `, ${usage.used}/${usage.total} IPs used`}
           </span>
         </div>
         <Field label="Name">

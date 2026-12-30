@@ -35,7 +35,7 @@ function Stat({ label, value, note, tone }: { label: string; value: string; note
     <div className="flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-5">
       <span className="text-[13px] text-muted">{label}</span>
       <span className={`font-mono text-[28px] font-medium leading-none ${tone ?? "text-text"}`}>{value}</span>
-      {note && <span className="font-mono text-xs text-faint">{note}</span>}
+      {note && <span className="text-xs text-text2">{note}</span>}
     </div>
   );
 }
@@ -53,7 +53,7 @@ function Timeline({ buckets, bucketSeconds, tz, timeFormat }: { buckets: DnsBuck
         {buckets.map((b) => (
           <div
             key={b.start}
-            title={`${formatDateTime(b.start, tz, timeFormat)} · ${b.total} queries · ${b.blocked} blocked`}
+            title={`${formatDateTime(b.start, tz, timeFormat)}: ${b.total} queries, ${b.blocked} blocked`}
             className="flex h-full min-w-0 flex-1 flex-col justify-end"
           >
             <div className="flex w-full flex-col justify-end overflow-hidden rounded-t-sm" style={{ height: `${(b.total / max) * 100}%` }}>
@@ -140,8 +140,8 @@ export default function DnsAnalysisPage() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">DNS activity</h1>
-          <p className="font-mono text-[13px] text-faint">
-            {device ? `${device.name} · ${device.last_ip ?? "no IP"}` : "…"} · from {dnsLabel} query log
+          <p className="text-[13px] text-text2">
+            {device ? `${device.name}, ${device.last_ip ?? "no IP"}` : "Loading"}, from the {dnsLabel} query log
           </p>
         </div>
         <Segmented

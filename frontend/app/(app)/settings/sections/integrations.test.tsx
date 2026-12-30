@@ -22,7 +22,7 @@ describe("IntegrationsSection", () => {
     await userEvent.type(screen.getByLabelText("Gotify token"), "tok");
     await userEvent.click(screen.getByRole("button", { name: "Save integrations" }));
     expect(put).toHaveBeenCalledWith("/notifications/channels", { gotify: { url: "https://g.example", token: "tok" } });
-    expect(await screen.findByText(/Gotify · ready/)).toBeTruthy();
+    expect(await screen.findByText(/Gotify: ready/)).toBeTruthy();
   });
 
   it("clears a stored secret with an empty string and shows backend 422 detail", async () => {

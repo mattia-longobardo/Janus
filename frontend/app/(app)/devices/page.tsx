@@ -1,10 +1,10 @@
 "use client";
 
-import { FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { DeviceTable } from "@/components/device-table";
-import { Chip, Notice, inputClass } from "@/components/ui";
+import { Chip, Notice, PageHeader, inputClass } from "@/components/ui";
 import { errorText } from "@/lib/api";
 import { deleteDevice } from "@/lib/delete-device";
 import { filterDevices } from "@/lib/filter";
@@ -42,38 +42,38 @@ export default function DevicesPage() {
   const exportHref = `/api/devices/export.xlsx${exportParams.size ? `?${exportParams}` : ""}`;
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.01em] lg:text-[32px]">Devices</h1>
-          <p className="font-mono text-[13px] text-faint">
-            {devices.length} known · {online} online · {devices.filter((d) => d.access === "pending").length} pending
-          </p>
-        </div>
-        <a
-          href={exportHref}
-          download
-          className="inline-flex h-11 items-center gap-2 rounded-lg border border-line2 bg-card px-[18px] text-sm font-medium text-text hover:bg-card2"
-        >
-          <FileSpreadsheet className="size-4" aria-hidden />
-          Download Excel
-        </a>
-      </header>
+    <div className="flex flex-col">
+      <PageHeader
+        title="Devices"
+        facts={[
+          { label: "Known", value: devices.length, mono: true },
+          { label: "Online", value: online, mono: true },
+          { label: "Pending", value: devices.filter((d) => d.access === "pending").length, mono: true },
+        ]}
+        actions={
+          <a
+            href={exportHref}
+            download
+            className="inline-flex h-11 items-center gap-2 rounded-lg border border-line2 bg-card px-4 text-sm font-medium text-text hover:bg-card2"
+          >
+            <FileSpreadsheet className="size-4" aria-hidden />
+            Download Excel
+          </a>
+        }
+      />
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {devicesRes.error && <Notice tone="error">{devicesRes.error}</Notice>}
-      <section className="overflow-hidden rounded-[14px] border border-line bg-card">
+      <section className="min-w-0 overflow-hidden rounded-[14px] border border-line bg-card shadow-[var(--shadow)]">
         <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center">
-          <label className="flex h-11 items-center gap-2 rounded-lg border border-line2 bg-bg px-3.5 text-faint lg:w-[260px]">
-            <span className="font-mono text-xs" aria-hidden>
-              /
-            </span>
+          <label className="flex h-11 items-center gap-2 rounded-lg border border-line2 bg-card px-3 text-text2 lg:w-[260px]">
+            <Search className="size-4 shrink-0" aria-hidden />
             <input
               type="search"
               aria-label="Search devices"
               placeholder="Name, IP or MAC"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full bg-transparent text-sm text-text outline-none placeholder:text-faint"
+              className="w-full min-w-0 bg-transparent text-sm text-text outline-none placeholder:text-text2"
             />
           </label>
           <label className="lg:w-48">
@@ -87,7 +87,7 @@ export default function DevicesPage() {
               ))}
             </select>
           </label>
-          <div className="flex flex-wrap gap-2 lg:ml-auto lg:justify-end">
+          <div className="-mx-1 flex gap-1 overflow-x-auto px-1 lg:ml-auto lg:flex-wrap lg:justify-end" role="group" aria-label="Filter by group">
             <Chip active={groupId === "all"} count={base.length} onClick={() => setGroupId("all")}>
               All
             </Chip>
@@ -103,7 +103,7 @@ export default function DevicesPage() {
             ))}
           </div>
         </div>
-        <DeviceTable devices={shown} groups={groups} onDelete={(d) => void remove(d)} />
+        <DeviceTable devices={shown} groups={groups} loading={devicesRes.loading} onDelete={(d) => void remove(d)} />
       </section>
     </div>
   );

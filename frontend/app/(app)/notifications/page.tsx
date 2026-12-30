@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { RulesTable } from "@/app/(app)/notifications/rules-table";
-import { Button, Card, Checkbox, Field, Notice, PageHeader, inputClass } from "@/components/ui";
+import { Button, Card, Checkbox, EmptyState, Field, Notice, PageHeader, SkeletonRows, inputClass } from "@/components/ui";
 import { api, errorText } from "@/lib/api";
 import { useFeatures } from "@/lib/features";
 import { useSettings } from "@/lib/settings-context";
@@ -27,18 +27,41 @@ export default function NotificationsPage() {
     }
   }, [res.data]);
 
-  if (!features) return <p className="text-muted">Loading…</p>;
+  const loadingView = (
+    <>
+      <PageHeader title="Notifications" subtitle="Choose the channels and what reaches you." />
+      <Card className="min-h-[320px]">
+        <SkeletonRows rows={5} label="Loading notifications" />
+      </Card>
+    </>
+  );
+  if (!features) return loadingView;
+  // Guided empty state: say what is missing and the one step that fixes it, instead of an error box.
   if (channels.length === 0)
     return (
-      <Notice tone="error">
-        No notification channel is configured. Add Gotify or e-mail in Settings → Integrations.{" "}
-        <Link href="/settings#integrations" className="underline">
-          Open Settings
-        </Link>
-      </Notice>
+      <>
+        <PageHeader title="Notifications" subtitle="Choose the channels and what reaches you." />
+        <Card>
+          <EmptyState
+            title="No channel to send notifications yet"
+            action={
+              <Link href="/settings#integrations" className="inline-flex h-11 items-center rounded-lg bg-accent px-4 text-sm font-medium text-accent-ink">
+                Set up a channel in Settings
+              </Link>
+            }
+          >
+            <p>Janus can send alerts by e-mail (SMTP) or push them to your phone with Gotify.</p>
+            <ol className="mt-3 list-decimal pl-5 text-left">
+              <li>Open Settings, Integrations.</li>
+              <li>Fill in the e-mail or Gotify settings and save.</li>
+              <li>Come back here to pick which events reach you.</li>
+            </ol>
+          </EmptyState>
+        </Card>
+      </>
     );
   if (res.error) return <Notice tone="error">{res.error}</Notice>;
-  if (!res.data || !draft) return <p className="text-muted">Loading…</p>;
+  if (!res.data || !draft) return loadingView;
 
   async function persist(next: NotifySettings) {
     if (JSON.stringify(next) === JSON.stringify(saved.current)) return;
@@ -88,7 +111,7 @@ export default function NotificationsPage() {
     <>
       <PageHeader
         title="Notifications"
-        subtitle="choose channels and what reaches you"
+        subtitle="Choose the channels and what reaches you."
         actions={<Checkbox label="Notifications on" checked={draft.enabled} onChange={(e) => toggle("enabled", e.target.checked)} />}
       />
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
@@ -98,7 +121,7 @@ export default function NotificationsPage() {
             <div className="flex items-center justify-between gap-3">
               <span className="flex flex-col gap-1">
                 <span className="text-base font-medium">Email</span>
-                <span className="text-[13px] text-muted">via Stalwart{app.channels.email_sender ? ` · ${app.channels.email_sender}` : ""}</span>
+                <span className="text-[13px] text-text2">Via Stalwart{app.channels.email_sender ? `, from ${app.channels.email_sender}` : ""}</span>
               </span>
               <Checkbox aria-label="Enable Email" checked={draft.email_enabled} onChange={(e) => toggle("email_enabled", e.target.checked)} />
             </div>
@@ -122,11 +145,11 @@ export default function NotificationsPage() {
             <div className="flex items-center justify-between gap-3">
               <span className="flex flex-col gap-1">
                 <span className="text-base font-medium">Gotify</span>
-                <span className="text-[13px] text-muted">push to your phone</span>
+                <span className="text-[13px] text-text2">Push to your phone</span>
               </span>
               <Checkbox aria-label="Enable Gotify" checked={draft.gotify_enabled} onChange={(e) => toggle("gotify_enabled", e.target.checked)} />
             </div>
-            <Field label="Server" hint="Priority: set per event below (0 silent · 4 normal · 8 high · 10 max).">
+            <Field label="Server" hint="Priority: set per event below (0 silent, 4 normal, 8 high, 10 max).">
               <input className={`${inputClass} font-mono text-text2`} value={app.channels.gotify_url || "not configured"} readOnly />
             </Field>
             <div className="flex justify-end">
@@ -140,8 +163,8 @@ export default function NotificationsPage() {
       </Card>
       <Card className="mt-5 flex flex-wrap items-center justify-between gap-4 px-6 py-5">
         <span className="flex flex-col gap-1">
-          <span className="text-[15px] font-semibold">Quiet hours</span>
-          <span className="text-[13px] text-muted">Silence everything except new devices</span>
+          <span className="text-[15px] font-medium">Quiet hours</span>
+          <span className="text-[13px] text-text2">Silence everything except new devices</span>
         </span>
         <span className="flex items-center gap-3">
           <input
@@ -152,7 +175,7 @@ export default function NotificationsPage() {
             onChange={(e) => edit("quiet_start", e.target.value || null)}
             onBlur={commit}
           />
-          <span className="text-faint">→</span>
+          <span className="text-text2">to</span>
           <input
             aria-label="Quiet until"
             type="time"

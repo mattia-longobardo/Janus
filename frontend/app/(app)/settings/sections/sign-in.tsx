@@ -255,7 +255,7 @@ function ProvidersPart() {
             </div>
             {p.id && (
               <p className="text-[13px] text-muted">
-                Callback URL for your IdP: <code className="font-mono">{`${location.origin}/api/auth/callback/${p.id}`}</code>
+                Callback URL for your IdP: <code className="font-mono [overflow-wrap:anywhere]">{`${location.origin}/api/auth/callback/${p.id}`}</code>
               </p>
             )}
           </div>

@@ -41,7 +41,7 @@ export function ClientsPage() {
 
   return (
     <>
-      <PageHeader title="UniFi clients" subtitle="Known and connected clients · refreshed every 15 seconds" />
+      <PageHeader title="UniFi clients" subtitle="Known and connected clients, refreshed every 15 seconds." />
       {error && <Notice tone="error">{error}</Notice>}
       <Card className="overflow-hidden">
         <div className="px-5 py-4">
@@ -89,7 +89,7 @@ export function ClientsPage() {
                     </td>
                     <td className="px-3 py-2 font-mono">{c.ip ?? ""}</td>
                     <td className="px-3 py-2">{c.uplink ?? ""}</td>
-                    <td className="px-3 py-2">{c.ssid ? `${c.ssid}${c.signal !== null ? ` · ${c.signal} dBm` : ""}` : ""}</td>
+                    <td className="px-3 py-2">{c.ssid ? `${c.ssid}${c.signal !== null ? `, ${c.signal} dBm` : ""}` : ""}</td>
                     <td className="px-3 py-2">{uptime(c.uptime_s)}</td>
                   </tr>
                 ))}

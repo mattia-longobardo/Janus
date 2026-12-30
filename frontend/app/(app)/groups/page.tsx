@@ -62,7 +62,7 @@ export default function GroupsPage() {
     <>
       <PageHeader
         title="Groups"
-        subtitle="people and device categories · each owns an IP range and a default policy"
+        subtitle="People and device categories. Each one owns an IP range and a default policy."
         actions={
           <Button variant="primary" onClick={() => setSelected("new")}>
             <Plus className="size-4" aria-hidden />
@@ -207,7 +207,7 @@ function GroupEditor({
     free === null || !group
       ? undefined
       : free <= 2
-        ? `${free} free · widen to .${Math.min(254, lastOctet(group.range_end) + 10)} to grow`
+        ? `${free} free; widen to .${Math.min(254, lastOctet(group.range_end) + 10)} to grow`
         : `${free} free`;
 
   return (
@@ -216,8 +216,8 @@ function GroupEditor({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-medium">{group ? draft.name || group.name : "New group"}</h2>
           {group && usage && (
-            <span className="font-mono text-xs text-faint">
-              {group.device_count} devices · {usage.used}/{usage.total} IPs used
+            <span className="text-xs text-text2">
+              {group.device_count} devices, {usage.used}/{usage.total} IPs used
             </span>
           )}
         </div>
