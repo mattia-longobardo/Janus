@@ -159,7 +159,6 @@ test("KNOWN BUG: /settings renders on the server without a 500 and keeps the the
 // --- Known open issues (docs/features.md "Open question"), expected to fail until fixed ---------------------------
 
 test("KNOWN BUG F16: the event type filter offers sync.mode, group.compacted and settings.*", async ({ page }) => {
-  test.fail(true, "EVENT_TYPES in lib/events.ts lacks these types");
   await page.goto("/events");
   await settle(page);
   const options = await page.locator("select").first().locator("option").evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));

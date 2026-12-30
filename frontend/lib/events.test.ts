@@ -30,3 +30,11 @@ describe("describeEvent", () => {
     expect(describeEvent(input)).toBe(expected);
   });
 });
+
+describe("EVENT_TYPES (feature 3)", () => {
+  it("has a sentence for every backend event type", async () => {
+    const { EVENT_TYPES } = await import("@/lib/events");
+    expect(EVENT_TYPES).toEqual(expect.arrayContaining(["sync.mode", "group.compacted", "settings.network", "settings.channels", "settings.providers"]));
+    for (const type of EVENT_TYPES) expect(describeEvent(event(type, {}) as never), type).not.toBe(type);
+  });
+});

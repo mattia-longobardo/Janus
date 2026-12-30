@@ -1,12 +1,8 @@
 import { ACCESS_LABELS } from "@/lib/format";
 import type { Access, EventItem } from "@/lib/types";
 
-export const EVENT_TYPES = [
-  "device.new", "device.approved", "device.blocked", "device.updated", "device.deleted", "device.offline", "device.ip_mismatch",
-  "device.private_mac", "device.gateway", "ip.conflict", "infra.down", "infra.up", "sync.applied", "sync.failed",
-  "security.new_port", "security.risky_service", "security.risk_muted", "security.risk_unmuted", "scan.completed", "scan.failed", "maintenance.start",
-  "maintenance.end", "notify.test", "notify.failed", "import.csv", "guest.added", "guest.expired", "guest.removed",
-];
+// The filter list is generated from backend/app/event_types.py (one source of truth, F16).
+export { EVENT_TYPES } from "@/lib/event-types.generated";
 
 // "pihole" and "pihole_dns" only appear in events recorded before providers became plugins.
 const SERVICES: Record<string, string> = { dhcp: "DHCP", dns: "DNS", pihole: "Pi-hole", pihole_dns: "Pi-hole DNS", sentinel: "Scanner" };
@@ -80,6 +76,16 @@ export function describeEvent(event: Pick<EventItem, "type" | "payload">): strin
       return `Guest ${p.name} expired`;
     case "guest.removed":
       return `Guest ${p.name} removed`;
+    case "sync.mode":
+      return `Enforcement switched to ${p.to}${p.actor ? ` (${p.actor})` : ""}`;
+    case "group.compacted":
+      return `Closed the gaps of ${p.group}: ${(p.moves ?? []).length} device(s) moved`;
+    case "settings.network":
+      return `Network settings changed: ${Object.keys(p.changes ?? {}).join(", ") || "—"}`;
+    case "settings.channels":
+      return `Notification channels changed: ${(p.changed ?? []).join(", ") || "—"}`;
+    case "settings.providers":
+      return `${(p.role ?? "").toUpperCase() || "Provider"} provider: ${p.kind_before ?? "none"} → ${p.kind_after ?? "none"}`;
     case "import.csv":
       return `CSV import: ${p.devices_created ?? 0} created, ${p.devices_updated ?? 0} updated`;
     default:

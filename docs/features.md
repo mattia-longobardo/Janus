@@ -688,21 +688,25 @@ restart).
 **Behaviour.** `events.py::record_event` adds a row (`type`, `mac`, `payload`, `ts`) in the caller's transaction.
 `GET /api/events?type=&mac=&before_id=&limit=` (1-500, default 50; an invalid MAC returns `[]`) pages by id.
 `/events` filters by type and MAC (clicking an event's MAC filters to that device) and loads older pages by id; `lib/events.ts` turns each
-type into a sentence. Event types in use: `device.new|approved|blocked|updated|deleted|offline|ip_mismatch|private_mac|gateway`,
+type into a sentence. The list of types has one source, `backend/app/event_types.py`: `record_event` refuses any
+other type, and the filter's `EVENT_TYPES` is the generated `frontend/lib/event-types.generated.ts`
+(`python -m app.event_types`). Event types in use: `device.new|approved|blocked|updated|deleted|offline|ip_mismatch|private_mac|gateway`,
 `ip.conflict`, `infra.down|up`, `sync.applied|failed|mode`, `security.new_port|risky_service|risk_muted|risk_unmuted`,
 `scan.completed|failed`, `maintenance.start|end`, `notify.test|failed`, `import.csv`, `group.compacted`,
 `settings.network|channels|providers`, `guest.added|expired|removed`.
 
-**Entry points.** `events.py`, `api/events.py`; page `/events`; `components/event-list.tsx`,
+**Entry points.** `events.py`, `event_types.py`, `api/events.py`; page `/events`; `lib/event-types.generated.ts`; `components/event-list.tsx`,
 `components/event-tone.ts`, `lib/events.ts`.
 
-**Tests.** `test_api_events.py`, `test_models.py`; frontend `lib/events.test.ts`, `components/event-tone.test.ts`.
+**Tests.** `test_api_events.py`, `test_models.py`, `test_event_types.py`; frontend `lib/events.test.ts`,
+`components/event-tone.test.ts`.
 
 **Invariants.** Events are append-only (nothing deletes them). Secrets never go into payloads (`settings.channels`
 lists field names only).
 
-**Open question.** The type filter of `/events` (`EVENT_TYPES`) lacks `sync.mode`, `group.compacted` and the
-`settings.*` types, which therefore cannot be selected (they still show, described by their raw type).
+**Drift guards.** `test_event_types.py` fails when the generated file differs from the backend list, when a
+literal type passed to `record_event` is not in it, or when the notification catalogue has a type outside it;
+`lib/events.test.ts` fails when a type has no sentence.
 
 ---
 

@@ -278,7 +278,7 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 | A router / DNS server | copy `backend/app/providers/_template/`, fill `SPEC`, implement the protocols of the declared capabilities, test with respx; optional pages in `frontend/providers/<kind>/` + one line in `registry.ts` | [providers/adding-a-provider.md](providers/adding-a-provider.md) |
 | A provider HTTP endpoint or CLI command | `SPEC.router` (mounted at `/api/providers/<kind>`) / `SPEC.cli` (`register(sub)`) | same guide, "Hooks" |
 | An optional area of the UI | one entry in `features.py::FEATURE_PROVIDERS`, gate the nav item (`lib/nav.ts`) or settings section (`sections/index.ts`) on it | F22 |
-| A notifiable event | `record_event(...)` where it happens, an `EventSpec` in `notify/catalog.py`, a branch in `notify/render.py`, a migration seeding its `notification_rules`, a sentence in `frontend/lib/events.ts` (+ `EVENT_TYPES`) | F16, F17 |
+| A notifiable event | `record_event(...)` where it happens, an `EventSpec` in `notify/catalog.py`, a branch in `notify/render.py`, a migration seeding its `notification_rules`, the type in `event_types.py` (+ regenerated `event-types.generated.ts`), a sentence in `frontend/lib/events.ts` | F16, F17 |
 | An editable setting with env default | an `OverlayStore` (or a field in `netconfig.NetConfig` with validation), the env field in `config.py` and `docker-compose.yml` | F20, F21 |
 | A settings card | a component in `app/(app)/settings/sections/` + one line in `EXTRA_SECTIONS` | F22 |
 | A periodic job | a `*_once(session_factory, ...)` function in `worker.py` and one entry in `jobs` (interval from `config.py`) | F26 |

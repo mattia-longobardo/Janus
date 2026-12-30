@@ -191,11 +191,13 @@ feature section to `docs/features.md` like F9/F10.
 
 ### Add a notification
 
-1. `record_event(db, "<area>.<what>", mac, payload)` where it happens (no secrets in the payload).
+1. Add the type to `backend/app/event_types.py`, regenerate `frontend/lib/event-types.generated.ts`
+   (`cd backend && python -m app.event_types > ../frontend/lib/event-types.generated.ts`), then
+   `record_event(db, "<area>.<what>", mac, payload)` where it happens (no secrets in the payload).
 2. `EventSpec` in `backend/app/notify/catalog.py` (label, priority, `always`, `maintenance_muted`, default channels).
 3. A branch in `backend/app/notify/render.py` (title, body, link) with a test in `tests/test_notify_render.py`.
 4. A new migration seeding its two `notification_rules` rows (email, gotify) with the catalogue defaults.
-5. A sentence in `frontend/lib/events.ts` (`describeEvent`, `EVENT_TYPES`), optionally a hint in
+5. A sentence in `frontend/lib/events.ts` (`describeEvent`), optionally a hint in
    `app/(app)/notifications/rules-table.tsx`.
 6. Update the defaults table in `docs/operations.md#notifications` and F16/F17 in `docs/features.md`.
 
