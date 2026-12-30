@@ -45,3 +45,20 @@ test("an admin does not see the read-only notice (SEC-01)", async ({ page }) => 
   await settle(page);
   await expect(page.getByText(/Read-only account/)).toHaveCount(0);
 });
+
+test.describe("sign-in rate limit per client (SEC-03)", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("one client hitting the limit does not lock out another one behind the same proxy", async ({ request, baseURL }) => {
+    // The chain Traefik forwards: "<client>, <docker gateway>". Unique clients per viewport keep the buckets apart.
+    const n = 1 + ([...test.info().project.name].reduce((a, c) => a + c.charCodeAt(0), 0) % 250);
+    const attempt = (client: string) => request.post("/api/auth/sign-in/username", {
+      data: { username: "nobody", password: "wrong-password-1" },
+      headers: { origin: baseURL!, "x-forwarded-for": `${client}, 172.18.0.1` },
+    });
+    const codes: number[] = [];
+    for (let i = 0; i < 5; i++) codes.push((await attempt(`203.0.113.${n}`)).status());
+    expect(codes).toContain(429);
+    expect((await attempt(`198.51.100.${n}`)).status()).not.toBe(429);
+  });
+});

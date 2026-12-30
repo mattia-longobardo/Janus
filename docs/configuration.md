@@ -34,6 +34,7 @@ The notification pages stay out of the menu until a channel is ready. Guests is 
 | `JANUS_DHCP_PROVIDER`, `JANUS_DNS_PROVIDER` | Which provider holds each role: a kind (`pihole`, `unifi`) or `none` |
 | `JANUS_UNIFI_URL`, `JANUS_UNIFI_USERNAME`, `JANUS_UNIFI_PASSWORD` | UniFi provider defaults |
 | `JANUS_GUEST_START`, `JANUS_GUEST_END` | Guest DHCP pool (both or neither) |
+| `AUTH_TRUSTED_PROXIES` | Comma-separated IPs/CIDRs of the reverse proxies in front of Janus, for per-client sign-in rate limits. Unset: `172.16.0.0/12,10.89.67.1/32,127.0.0.1/32,::1/128` (Docker gateways, NetBird gateway, loopback). Never list the LAN clients' own range |
 | `AUTH_DATABASE_URL` | libpq URL for the better-auth tables; unset derives it from `JANUS_DATABASE_URL` (drops the `+psycopg` suffix), which is right for compose |
 
 `AUTH_TRUST_HOST` (NextAuth) is ignored and no longer in compose.

@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import { authDatabaseUrl, fetchAuthConfig, type AuthConfig, type AuthProvider } from "@/lib/auth/config";
 import { probeDiscovery } from "@/lib/auth/discovery";
 import { isUserAllowed, newUserData } from "@/lib/auth/gate";
+import { trustedProxies } from "@/lib/auth/ip";
 import { adminLossTarget, canRemoveOrDemote, LAST_ADMIN_MESSAGE } from "@/lib/auth/last-admin";
 
 // Keep the schema-affecting options (additional fields, username/admin
@@ -42,6 +43,8 @@ function build(cfg: AuthConfig, providers: AuthProvider[]) {
     account: { accountLinking: { enabled: false } },
     user: { additionalFields: { source: { type: "string", defaultValue: "oidc", input: false } } },
     hooks: { before: lastAdminGuard },
+    // Per-client rate-limit buckets behind cloudflared and Traefik (lib/auth/ip.ts).
+    advanced: { ipAddress: { trustedProxies: trustedProxies() } },
     databaseHooks: {
       user: {
         create: {

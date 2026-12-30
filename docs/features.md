@@ -982,7 +982,9 @@ roles are managed in the app.
 - better-auth (`frontend/lib/auth/server.ts`) with the `username`, `admin` (default role `user`) and
   `genericOAuth` plugins, tables in the Postgres schema `auth` (created by `scripts/migrate-auth.mjs` at container
   start, together with the optional `JANUS_ADMIN_USERNAME`/`JANUS_ADMIN_PASSWORD` admin when no user exists).
-  Sessions last 12 h (refreshed hourly); sign-up is disabled; account linking is disabled (an IdP account never
+  Sessions last 12 h (refreshed hourly); sign-up is disabled; sign-in is rate limited per client IP (better-auth
+  default 3 per 10 s), the IP resolved from `X-Forwarded-For` walking right to left past the trusted proxies
+  (`lib/auth/ip.ts`, `AUTH_TRUSTED_PROXIES`), so one client cannot lock everybody out; account linking is disabled (an IdP account never
   attaches to a local user). Users carry `source` (`local` or `oidc`, default `oidc`).
 - First run: while no user exists every page (login included) redirects to `/setup` (`lib/auth/session-guard.ts`),
   which creates a local admin (username `[a-z0-9_.]{3,30}`, password ≥ 12, e-mail `<username>@local.invalid`) and
@@ -1017,7 +1019,7 @@ roles are managed in the app.
 `app/(app)/settings/sections/sign-in.tsx`, `scripts/migrate-auth.mjs`; backend `authconfig.py`,
 `api/authconfig.py`, `api/internal.py`.
 
-**Tests.** Backend `test_authconfig.py`; frontend `lib/auth/*.test.ts` (gate, last-admin, server, config,
+**Tests.** Backend `test_authconfig.py`; frontend `lib/auth/*.test.ts` (gate, last-admin, server, config, ip, roles,
 discovery, has-users, session-guard, callback-url), `app/login/login-form.test.tsx`, `app/setup/*.test.ts*`,
 `app/(app)/settings/sections/sign-in.test.tsx`.
 
