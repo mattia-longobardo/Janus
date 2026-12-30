@@ -847,16 +847,22 @@ overrides, secrets are encrypted at rest and never leave the API.
 
 **Behaviour.** `settingsstore.py::OverlayStore(key, fields)`: `load` (env defaults + decoded overrides), `view`
 (secrets as booleans), `sources` (`env`/`custom`), `update` (unknown fields refused; `None` drops an override; a
-value equal to the default drops it; validators run on non-empty values; secrets sealed). `secretbox.py`: Fernet
+value equal to the default drops it; validators run on non-empty values; secrets sealed). Secrets follow their
+destination (`StoreField(destination=True)`, `ProviderSpec.destination_fields`, OIDC `discovery_url`): changing it
+drops the saved secret unless a new one comes in the same save, and an env secret is never paired with a destination
+other than the env one ([configuration.md](configuration.md#secrets-follow-their-destination)). `secretbox.py`: Fernet
 with a key derived by HKDF-SHA256 (`info=janus-settings-v1`) from `JANUS_SECRET_KEY` or, when unset,
 `JANUS_INTERNAL_TOKEN`; sealed values carry the `fernet:` prefix; a value that cannot be decrypted (key rotated)
 reads as unset. Used by `notify.gotify`, `notify.email`, `guests.settings`; `providers.config` and `auth.config`
 follow the same rules with their own code.
 
-**Tests.** `test_settingsstore.py`, `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`),
-`test_authconfig.py`.
+**Tests.** `test_settingsstore.py`, `test_provider_config.py` (`secret_is_encrypted_and_kept_when_omitted`,
+`changing_the_url_clears_the_saved_secret`, `env_secret_is_not_sent_to_a_custom_url*`), `test_authconfig.py`
+(`env_secret_is_never_sent_to_another_issuer`, `changing_the_discovery_url_clears_the_saved_secret`),
+`test_notify_config.py` (`changing_the_gotify_url_clears_the_saved_token`, `env_smtp_password_is_not_sent_to_another_host`).
 
-**Invariants.** Never store a secret unsealed; never return a secret value; rotating the key orphans stored secrets
+**Invariants.** Never store a secret unsealed; never return a secret value; never send a secret to a destination
+other than the one it was entered for; rotating the key orphans stored secrets
 (documented in [configuration.md](configuration.md#secret-key)).
 
 ---
@@ -985,7 +991,8 @@ roles are managed in the app.
 - OIDC providers and the allowlist come from the backend (`authconfig.py`, setting `auth.config`; env provider id
   `authentik` from `AUTH_AUTHENTIK_*`/`JANUS_OIDC_*`): ids `[a-z0-9-]{2,32}`, discovery `https` (or `http` to a
   private IP), scopes must include `openid`, secrets sealed, a provider identical to the env one is not stored, the
-  env secret applies to a stored twin with the same client id. `GET /api/internal/auth-config` gives the Next.js
+  env secret applies to a stored twin with the same client id and discovery URL (changing a stored provider's
+  discovery URL clears its saved secret). `GET /api/internal/auth-config` gives the Next.js
   server the enabled providers with a secret, the allowlist and a version hash; the frontend caches it 15 s and
   keeps the last good copy (or an offline config with no providers) when the backend is down.
 - Discovery of every provider is probed with a 3 s timeout; a failing provider is left out of the better-auth

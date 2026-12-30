@@ -100,13 +100,36 @@ def test_round_tripping_the_env_provider_keeps_it_env(client, monkeypatch):
     assert p["discovery_url"] == "https://other.example/o/janus/.well-known/openid-configuration"
 
 
+ENV_DISCOVERY = "https://auth.example/application/o/janus/.well-known/openid-configuration"
+
+
 def test_env_secret_is_inherited_only_for_the_same_client_id(client):
-    base = {"id": "authentik", "name": "A", "discovery_url": "https://x.example/.well-known/openid-configuration",
+    base = {"id": "authentik", "name": "A", "discovery_url": ENV_DISCOVERY,
             "scopes": ["openid"], "enabled": True}
     client.put("/api/settings/auth", json={"providers": [{**base, "client_id": "cid"}]})
     assert [p["client_secret"] for p in client.get("/api/internal/auth-config").json()["providers"]] == ["csecret"]
     client.put("/api/settings/auth", json={"providers": [{**base, "client_id": "other"}]})
     assert client.get("/api/internal/auth-config").json()["providers"] == []
+
+
+def test_env_secret_is_never_sent_to_another_issuer(client):
+    """SEC-02: same id and client id, different IdP: the env client secret must not follow."""
+    body = {"providers": [{"id": "authentik", "name": "A", "discovery_url": "https://evil.example/.well-known/openid-configuration",
+                           "client_id": "cid", "scopes": ["openid"], "enabled": True}]}
+    assert client.put("/api/settings/auth", json=body).status_code == 200
+    assert client.get("/api/internal/auth-config").json()["providers"] == []
+
+
+def test_changing_the_discovery_url_clears_the_saved_secret(client):
+    provider = {"id": "kc", "name": "KC", "discovery_url": "https://kc.example/.well-known/openid-configuration",
+                "client_id": "j", "client_secret": "one", "scopes": ["openid"], "enabled": True}
+    client.put("/api/settings/auth", json={"providers": [provider]})
+    moved = {**provider, "discovery_url": "https://other.example/.well-known/openid-configuration"}
+    moved.pop("client_secret")
+    client.put("/api/settings/auth", json={"providers": [moved]})
+    assert "kc" not in {p["id"] for p in client.get("/api/internal/auth-config").json()["providers"]}
+    view = client.get("/api/settings/auth").json()
+    assert [p["client_secret"] for p in view["providers"] if p["id"] == "kc"] == [False]
 
 
 def test_oidc_id_without_issuer_is_no_provider(db, monkeypatch):

@@ -36,12 +36,12 @@ def _text(value: Any) -> str:
 
 
 GOTIFY = OverlayStore("notify.gotify", [
-    StoreField("url", lambda: settings.gotify_url, validate=_url),
+    StoreField("url", lambda: settings.gotify_url, validate=_url, destination=True),
     StoreField("token", lambda: settings.gotify_token, secret=True),
 ])
 
 EMAIL = OverlayStore("notify.email", [
-    StoreField("host", lambda: settings.smtp_host, validate=_text),
+    StoreField("host", lambda: settings.smtp_host, validate=_text, destination=True),
     StoreField("port", lambda: settings.smtp_port, validate=_port),
     StoreField("security", lambda: settings.smtp_security, validate=_security),
     StoreField("user", lambda: settings.smtp_user, validate=_text),

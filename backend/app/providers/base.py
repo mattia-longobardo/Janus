@@ -138,6 +138,9 @@ class ProviderSpec:
     provider_class: type | None = None          # checked by the contract test (C7)
     policies: frozenset[Policy] = frozenset()
     secret_fields: frozenset[str] = frozenset()
+    # Where the secrets are sent. Changing one clears the saved secrets, and the env secrets only go to the env
+    # destination (SEC-02: a changed URL must never receive the password entered for another one).
+    destination_fields: frozenset[str] = frozenset({"url"})
     env_defaults: Callable[[], dict[str, Any]] = dict
     router: APIRouter | None = None             # mounted at /api/providers/<kind>
     cli: Callable[[Any], None] | None = None    # adds `janus` subcommands to an argparse subparsers object

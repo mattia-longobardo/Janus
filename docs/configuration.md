@@ -45,6 +45,14 @@ Secrets saved from Settings (OIDC client secrets, Gotify token, SMTP password, p
 token too). Rotating whichever one is in use makes the stored secrets unreadable: they read back as unset and must be
 entered again. Set `JANUS_SECRET_KEY` once, before saving secrets, if you want to rotate the internal token independently.
 
+### Secrets follow their destination
+
+A saved secret is sent only to the destination it was entered for. Changing a provider `url`, an OIDC
+`discovery_url`, the SMTP `host` or the Gotify `url` clears the saved password, client secret or token: enter it again
+in the same save. The env secrets (`JANUS_PIHOLE_PASSWORD`, `JANUS_UNIFI_PASSWORD`, `AUTH_AUTHENTIK_SECRET`,
+`JANUS_SMTP_PASSWORD`, `JANUS_GOTIFY_TOKEN`) are used only with the env destination; a different one gets no secret
+until you type one. Without this a changed URL would receive the stored password (PERS-1090 SEC-02).
+
 ## Backend variables (`JANUS_*`)
 
 Read by `backend/app/config.py`. Defaults in brackets; compose sets the ones marked *. A value saved in Settings wins over the environment.

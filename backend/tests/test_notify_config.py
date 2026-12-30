@@ -50,3 +50,41 @@ def test_smtp_host_has_no_hardcoded_default():
     from app.config import Settings
 
     assert Settings.model_fields["smtp_host"].default == ""
+
+
+# SEC-02: a secret only ever goes to the destination it was entered for.
+
+def test_changing_the_gotify_url_clears_the_saved_token(db):
+    nc.GOTIFY.update(db, {"url": "https://gotify.example", "token": "t1"})
+    nc.GOTIFY.update(db, {"url": "https://other.example"})
+    assert nc.GOTIFY.load(db)["token"] == ""
+    assert nc.GOTIFY.view(db)["token"] is False
+
+
+def test_changing_the_gotify_url_with_a_new_token_keeps_it(db):
+    nc.GOTIFY.update(db, {"url": "https://gotify.example", "token": "t1"})
+    nc.GOTIFY.update(db, {"url": "https://other.example", "token": "t2"})
+    assert nc.GOTIFY.load(db)["token"] == "t2"
+
+
+def test_same_gotify_url_keeps_the_token(db):
+    nc.GOTIFY.update(db, {"url": "https://gotify.example", "token": "t1"})
+    nc.GOTIFY.update(db, {"url": "https://gotify.example/"})
+    assert nc.GOTIFY.load(db)["token"] == "t1"
+
+
+def test_env_smtp_password_is_not_sent_to_another_host(db, monkeypatch):
+    monkeypatch.setattr(settings, "smtp_host", "smtp.env.example")
+    monkeypatch.setattr(settings, "smtp_password", "env-pass")
+    assert nc.EMAIL.load(db)["password"] == "env-pass"
+    nc.EMAIL.update(db, {"host": "smtp.attacker.example"})
+    assert nc.EMAIL.load(db)["password"] == ""
+    nc.EMAIL.update(db, {"host": "smtp.env.example"})
+    assert nc.EMAIL.load(db)["password"] == "env-pass"
+
+
+def test_env_token_retyped_for_another_gotify_is_stored(db, monkeypatch):
+    monkeypatch.setattr(settings, "gotify_url", "https://gotify.env.example")
+    monkeypatch.setattr(settings, "gotify_token", "env-token")
+    nc.GOTIFY.update(db, {"url": "https://gotify.other.example", "token": "env-token"})
+    assert nc.GOTIFY.load(db)["token"] == "env-token"

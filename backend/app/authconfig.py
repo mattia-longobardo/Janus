@@ -51,6 +51,10 @@ def _discovery(issuer: str) -> str:
     return issuer if issuer.endswith(WELL_KNOWN) else issuer.rstrip("/") + "/" + WELL_KNOWN
 
 
+def same_url(a: str | None, b: str | None) -> bool:
+    return (a or "").strip().rstrip("/").lower() == (b or "").strip().rstrip("/").lower()
+
+
 def _env_provider() -> OidcProvider | None:
     if not (settings.oidc_id and settings.oidc_issuer.strip()):
         return None
@@ -76,8 +80,10 @@ def load(db: Session) -> AuthConfig:
         sealed = raw.get("client_secret") or ""
         secret = secretbox.unseal(sealed) if sealed else None
         env_twin = providers.get(raw["id"])
-        if secret is None and env_twin is not None and env_twin.client_id == raw["client_id"]:
-            secret = env_twin.client_secret  # same client as the env one: the env secret still applies
+        if (secret is None and env_twin is not None and env_twin.client_id == raw["client_id"]
+                and same_url(env_twin.discovery_url, raw["discovery_url"])):
+            # Same client at the same IdP as the env one: the env secret still applies (never to another issuer).
+            secret = env_twin.client_secret
         providers[raw["id"]] = OidcProvider(
             id=raw["id"], name=raw["name"], discovery_url=raw["discovery_url"], client_id=raw["client_id"],
             client_secret=secret or "", scopes=list(raw["scopes"]), enabled=bool(raw["enabled"]), source="custom",
@@ -143,7 +149,8 @@ def save(db: Session, allowed_emails: list[str] | None, providers: list[dict[str
             continue  # identical to the env provider: no override
         if secret:
             item["client_secret"] = secretbox.seal(secret)
-        elif item["id"] in previous:
+        elif item["id"] in previous and same_url(previous[item["id"]].get("discovery_url"), item["discovery_url"]):
+            # An omitted secret keeps the saved one only while the IdP stays the same (SEC-02).
             item["client_secret"] = previous[item["id"]].get("client_secret", "")
         else:
             item["client_secret"] = ""
