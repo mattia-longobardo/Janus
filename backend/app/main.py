@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse
 from app.api import (
     approval,
     authconfig,
+    counts,
     devices,
     events,
     features,
@@ -39,8 +40,8 @@ def create_app() -> FastAPI:
     protected = [Depends(require_internal), Depends(require_admin_for_writes)]
     for router in (groups.router, devices.router, approval.router, sync.router,
                    notifications.router, maintenance.router, events.router, intel.router, settings.router, authconfig.router,
-                   map.router, services.router, features.router, guests.router, guests.device_router, providers.router,
-                   internal.router):
+                   map.router, services.router, features.router, counts.router, guests.router, guests.device_router,
+                   providers.router, internal.router):
         app.include_router(router, dependencies=protected)
     for spec in registry.all_specs():
         if spec.router is not None:

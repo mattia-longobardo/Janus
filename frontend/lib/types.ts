@@ -254,3 +254,10 @@ export type ExpiryInput =
 export type GuestRules = { auto_remove_hours: number | null; inactive_remove_hours: number | null };
 // GET/PUT /guests/settings: the removal rules plus the guests' look.
 export type GuestSettings = GuestRules & { color: string; icon: string };
+
+/** GET /api/counts: the sidebar counters. */
+export interface Counts {
+  devices: number; // approved, LAN-only and blocked
+  pending: number;
+  guests: number;
+}

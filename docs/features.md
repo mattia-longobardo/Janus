@@ -108,6 +108,7 @@ port-scan schedule.
 - `PATCH /api/groups/{id}`: required fields cannot be set to null (`422`); changing the range is refused with `409`
   when a member's static IP would fall outside it.
 - `DELETE /api/groups/{id}` is refused (`409`) while the group has devices.
+- `GET /api/groups` returns every group with its `device_count` from one `GROUP BY` query (no query per group).
 - `GET /api/groups/{id}/next-free-ip[?device_id=]`: lowest assignable address; `device_id` ignores that device's
   own address (used by "First free" in the device editor).
 - `POST /api/groups/{id}/compact?dry_run=true|false` ("Close gaps"): renumbers the members with a static IP from the
@@ -1112,7 +1113,9 @@ commands registered by each spec's `cli` hook (Pi-hole: `preflight`, `backup`, `
 **Purpose.** A consistent, live web app on desktop and mobile.
 
 **Behaviour.** `app/(app)/layout.tsx` requires an allowed session (else `/login?error=AccessDenied`) and renders
-`components/shell.tsx` (sidebar with counters for devices, pending, guests; provider pill "<label> DHCP · active" /
+`components/shell.tsx` (sidebar with counters for devices, pending, guests from `GET /api/counts`
+(`{"devices", "pending", "guests"}`, one `GROUP BY` query, refreshed every 15 s; `devices` excludes pending and
+guests); provider pill "<label> DHCP · active" /
 "dry-run" / "unreachable" / "DNS down"; next ARP sweep countdown; maintenance status; sign-out; mobile menu).
 `lib/use-resource.ts` reloads on an interval, on window focus, when the tab becomes visible and after every
 successful write (`janus:changed` event from `lib/api.ts`); a `401` sends the browser to the login page. Times are
@@ -1122,12 +1125,12 @@ server without errors: client components use `lib/auth/client.ts` (better-auth's
 hook on the app's React; `better-auth/react` would load a second React through `serverExternalPackages` and fail
 SSR) and keep their first render identical on server and client (theme choice, time-zone list read after mount). Overview has a `/` keyboard shortcut for search.
 
-**Entry points.** `app/layout.tsx`, `app/(app)/layout.tsx`, `components/shell.tsx`, `components/sidebar.tsx`,
+**Entry points.** `api/counts.py`, `app/layout.tsx`, `app/(app)/layout.tsx`, `components/shell.tsx`, `components/sidebar.tsx`,
 `components/ui.tsx`, `components/theme-toggle.tsx`, `lib/api.ts`, `lib/use-resource.ts`, `lib/use-now.ts`,
 `lib/theme.ts`, `lib/settings-context.tsx`, `app/globals.css`, `app/icon.svg`, `public/robots.txt`.
 
 **Tests.** Frontend `lib/api.test.ts`, `lib/use-now.test.ts`, `components/theme-toggle.test.tsx`,
-`lib/format.test.ts`. The sidebar has no dedicated test.
+`lib/format.test.ts`; backend `tests/test_api_counts.py`. The sidebar has no dedicated test.
 
 ---
 
@@ -1184,6 +1187,7 @@ Every module of `backend/app/` and every route or page of `frontend/app/` maps t
 | `api/devices.py` | F1, F24 (Excel) |
 | `api/events.py` | F16 |
 | `api/features.py` | F22 |
+| `api/counts.py` | F30 |
 | `api/groups.py` | F2 |
 | `api/guests.py` | F11 |
 | `api/health.py` | F26 |

@@ -84,8 +84,9 @@ class GroupOut(BaseModel):
     scan_interval_hours: int
 
 
-def _out(db: Session, group: Group) -> GroupOut:
-    count = db.scalar(select(func.count()).select_from(Device).where(Device.group_id == group.id)) or 0
+def _out(db: Session, group: Group, count: int | None = None) -> GroupOut:
+    if count is None:
+        count = db.scalar(select(func.count()).select_from(Device).where(Device.group_id == group.id)) or 0
     return GroupOut(
         id=group.id, name=group.name, color=group.color, icon=group.icon,
         range_start=group.range_start, range_end=group.range_end, default_access=group.default_access,
@@ -121,8 +122,11 @@ def _name_taken(db: Session, name: str, exclude_id: int | None) -> bool:
 
 @router.get("", response_model=list[GroupOut])
 def list_groups(db: Session = Depends(get_db)) -> list[GroupOut]:
+    # One GROUP BY for every member count instead of one COUNT per group.
+    counts = dict(db.execute(select(Device.group_id, func.count()).where(Device.group_id.is_not(None))
+                             .group_by(Device.group_id)).all())
     groups = db.scalars(select(Group).order_by(Group.range_start))
-    return sorted((_out(db, g) for g in groups), key=lambda g: IPv4Address(g.range_start))
+    return sorted((_out(db, g, counts.get(g.id, 0)) for g in groups), key=lambda g: IPv4Address(g.range_start))
 
 
 @router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)

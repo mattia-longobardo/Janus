@@ -13,7 +13,7 @@ import { type NavItem, visibleNav } from "@/lib/nav";
 import { providerNav, providerPill } from "@/lib/provider-status";
 import { nextScanIn, useNow } from "@/lib/use-now";
 import { useSettings } from "@/lib/settings-context";
-import type { Device, MaintenanceWindow } from "@/lib/types";
+import type { Counts, MaintenanceWindow } from "@/lib/types";
 import { useResource } from "@/lib/use-resource";
 
 export function Logo() {
@@ -33,9 +33,8 @@ export function Sidebar({ open, onClose, user }: { open: boolean; onClose: () =>
   const pathname = usePathname();
   const { settings } = useSettings();
   const { features } = useFeatures();
-  const { data: devices } = useResource<Device[]>("/devices", { refreshMs: 15_000 });
-  // /devices leaves guests out. The plain device list is lighter than /guests, which also works out every expiry.
-  const { data: guests } = useResource<Device[]>(features?.guests?.enabled ? "/devices?access=guest" : null, { refreshMs: 15_000 });
+  // The three counters in one small call (GET /api/counts) instead of the whole device list every 15 s.
+  const { data: totals } = useResource<Counts>("/counts", { refreshMs: 15_000 });
   const now = useNow(1000);
   const nextScan = nextScanIn(settings.status.last_sweep_at, settings.network.sweep_interval_s, now);
   const { data: windows } = useResource<MaintenanceWindow[]>("/maintenance-windows");
@@ -43,9 +42,9 @@ export function Sidebar({ open, onClose, user }: { open: boolean; onClose: () =>
   const { status } = settings;
   const pill = providerPill(features, settings.sync_mode);
   const counts: Record<NonNullable<NavItem["count"]>, number> = {
-    all: devices?.filter((d) => d.access !== "pending" && d.access !== "guest").length ?? 0,
-    pending: devices?.filter((d) => d.access === "pending").length ?? 0,
-    guests: guests?.length ?? 0,
+    all: totals?.devices ?? 0,
+    pending: totals?.pending ?? 0,
+    guests: features?.guests?.enabled ? (totals?.guests ?? 0) : 0,
   };
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
