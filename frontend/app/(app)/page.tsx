@@ -113,7 +113,7 @@ export default function OverviewPage() {
             placeholder="Name, IP or MAC"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="w-full min-w-0 bg-transparent text-sm text-text outline-none placeholder:text-text2"
+            className="h-full w-full min-w-0 bg-transparent text-sm text-text outline-none placeholder:text-text2"
           />
           <kbd aria-hidden className="hidden rounded border border-line2 px-1.5 font-mono text-xs text-text2 lg:inline">
             /
@@ -124,7 +124,9 @@ export default function OverviewPage() {
       {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
       {devicesRes.error && <Notice tone="error">{devicesRes.error}</Notice>}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+      {/* On wide screens the queue is as tall as the scene card (legend + 380 px scene) and scrolls inside: the row
+          height never depends on how many devices wait, so nothing below shifts when they load. */}
+      <div className="grid gap-5 [--gate-card-h:434px] xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <section aria-labelledby="scene-h" className="min-w-0 overflow-hidden rounded-[14px] border border-line bg-card shadow-[var(--shadow)]">
           <h2 id="scene-h" className="sr-only">
             Network at a glance
@@ -147,7 +149,7 @@ export default function OverviewPage() {
           )}
         </section>
 
-        <section aria-labelledby="gate-h" className="min-w-0 overflow-hidden rounded-[14px] border border-line bg-card shadow-[var(--shadow)]">
+        <section aria-labelledby="gate-h" className="flex min-w-0 flex-col overflow-hidden rounded-[14px] border border-line bg-card shadow-[var(--shadow)] xl:h-[var(--gate-card-h)]">
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
             <h2 id="gate-h" className="text-base font-medium">
               At the gate
@@ -168,11 +170,11 @@ export default function OverviewPage() {
               <div className="p-4 lg:hidden">
                 <QuickApproveCard key={pending[0].id} device={pending[0]} groups={groups} onDone={(text) => void quickDone(text)} />
               </div>
-              <ul className="max-h-[420px] overflow-y-auto">
+              <ul aria-label="Waiting devices" className="max-h-[420px] min-h-0 flex-1 overflow-y-auto xl:max-h-none">
                 {pending.map((d, i) => (
                   <li key={d.id} className={clsx("flex flex-col gap-3 border-b border-line px-5 py-4 last:border-0", i === 0 && "max-lg:hidden")}>
                     <div className="flex items-start justify-between gap-3">
-                      <Link href={`/devices/${d.id}`} className="min-w-0 truncate font-medium text-text hover:underline">
+                      <Link href={`/devices/${d.id}`} className="block min-w-0 truncate py-0.5 font-medium text-text hover:underline">
                         {d.name}
                       </Link>
                       <span className="flex shrink-0 items-center gap-2 text-[13px] text-text2">
@@ -210,7 +212,7 @@ export default function OverviewPage() {
       </div>
 
       <section className="min-w-0 overflow-hidden rounded-[14px] border border-line bg-card shadow-[var(--shadow)]">
-        <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+        <div className="flex flex-col gap-3 px-5 py-4 lg:flex-row lg:items-center lg:gap-6">
           <h2 className="shrink-0 whitespace-nowrap text-base font-medium">Approved devices</h2>
           <div className="-mx-1 flex gap-1 overflow-x-auto px-1 lg:flex-wrap lg:justify-end" role="group" aria-label="Filter by group">
             <Chip active={groupId === "all"} count={searched.length} onClick={() => setGroupId("all")}>
@@ -228,7 +230,7 @@ export default function OverviewPage() {
             ))}
           </div>
         </div>
-        <DeviceTable devices={shown} groups={groups} loading={devicesRes.loading} onDelete={(d) => void remove(d)} />
+        <DeviceTable devices={shown} groups={groups} loading={devicesRes.loading || groupsRes.loading} onDelete={(d) => void remove(d)} />
       </section>
     </div>
   );

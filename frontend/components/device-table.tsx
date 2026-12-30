@@ -85,7 +85,7 @@ export function DeviceTable({
     if (page > pages - 1) setPage(pages - 1);
   }, [page, pages]);
 
-  if (loading && devices.length === 0) return <SkeletonRows rows={8} label="Loading devices" height={narrow ? 60 : 52} />;
+  if (loading) return <SkeletonRows rows={8} label="Loading devices" height={narrow ? 60 : 52} />;
   if (devices.length === 0) return <p className="px-5 py-8 text-center text-sm text-text2">No devices match.</p>;
   const ordered = sort ? sortDevices(devices, groups, sort.key, sort.dir) : devices;
   const shown = paginate ? ordered.slice(page * pageSize, (page + 1) * pageSize) : ordered;
@@ -121,7 +121,7 @@ export function DeviceTable({
               <li key={d.id} className="grid min-h-[60px] grid-cols-[8px_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 border-b border-line py-2 pl-4 pr-2">
                 <Led state={d.online ? "on" : "off"} label={d.online ? "Online" : "Offline"} />
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <Link href={`/devices/${d.id}`} className="truncate font-medium text-text">
+                  <Link href={`/devices/${d.id}`} className="block truncate py-0.5 font-medium text-text">
                     {d.name}
                   </Link>
                   <HealthIcon device={d} />
@@ -186,7 +186,7 @@ export function DeviceTable({
                     <span className="flex items-center gap-3">
                       <IconTile Icon={Icon} size={28} muted={!d.online} />
                       <span className="flex flex-wrap items-center gap-2">
-                        <Link href={`/devices/${d.id}`} className="text-text hover:underline">
+                        <Link href={`/devices/${d.id}`} className="inline-block py-0.5 text-text hover:underline">
                           {d.name}
                         </Link>
                         <HealthIcon device={d} />

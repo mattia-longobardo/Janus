@@ -204,9 +204,9 @@ test("F2/F20: the IP plan grid draws every address of a /23, one /24 block per p
     await shot(page, info, "ipplan_slash23");
     const map = page.getByLabel("Address map");
     // The grid shows one /24 at a time (bug #5 fixed with pagination): both blocks together hold all 512 addresses.
-    await page.getByLabel("Block").selectOption({ index: 0 });
+    await page.getByLabel("Show block").selectOption({ index: 0 });
     const first = await map.locator("[title]").count();
-    await page.getByLabel("Block").selectOption({ index: 1 });
+    await page.getByLabel("Show block").selectOption({ index: 1 });
     const second = await map.locator("[title]").count();
     expect(first + second).toBeGreaterThanOrEqual(510);
   } finally {

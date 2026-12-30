@@ -73,7 +73,7 @@ export default function DevicesPage() {
               placeholder="Name, IP or MAC"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="w-full min-w-0 bg-transparent text-sm text-text outline-none placeholder:text-text2"
+              className="h-full w-full min-w-0 bg-transparent text-sm text-text outline-none placeholder:text-text2"
             />
           </label>
           <label className="lg:w-48">
@@ -87,7 +87,7 @@ export default function DevicesPage() {
               ))}
             </select>
           </label>
-          <div className="-mx-1 flex gap-1 overflow-x-auto px-1 lg:ml-auto lg:flex-wrap lg:justify-end" role="group" aria-label="Filter by group">
+          <div className="-mx-1 flex min-w-0 gap-1 overflow-x-auto px-1" role="group" aria-label="Filter by group">
             <Chip active={groupId === "all"} count={base.length} onClick={() => setGroupId("all")}>
               All
             </Chip>
@@ -103,7 +103,7 @@ export default function DevicesPage() {
             ))}
           </div>
         </div>
-        <DeviceTable devices={shown} groups={groups} loading={devicesRes.loading} onDelete={(d) => void remove(d)} />
+        <DeviceTable devices={shown} groups={groups} loading={devicesRes.loading || groupsRes.loading} onDelete={(d) => void remove(d)} />
       </section>
     </div>
   );

@@ -102,7 +102,7 @@ export default function EventsPage() {
             <label className="flex h-11 items-center gap-2 rounded-lg border border-line2 bg-card px-3 sm:w-72">
               <Search className="size-4 text-text2" aria-hidden />
               <span className="sr-only">MAC address</span>
-              <input className="w-full min-w-0 bg-transparent font-mono text-sm outline-none" placeholder="Filter by MAC" value={mac} onChange={(e) => setMac(e.target.value)} />
+              <input className="h-full w-full min-w-0 bg-transparent font-mono text-sm outline-none" placeholder="Filter by MAC" value={mac} onChange={(e) => setMac(e.target.value)} />
             </label>
           </div>
         </div>

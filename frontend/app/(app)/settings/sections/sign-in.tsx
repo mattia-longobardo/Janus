@@ -98,7 +98,7 @@ function UsersPart({ selfId }: { selfId: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{u.name}</span>
                 <Badge>{u.source === "oidc" ? "OIDC" : "Local"}</Badge>
-                <Badge tone={isAdmin ? "accent" : "neutral"}>{isAdmin ? "admin" : "user"}</Badge>
+                <Badge tone={isAdmin ? "ok" : "neutral"}>{isAdmin ? "admin" : "user"}</Badge>
                 <Button
                   aria-label={`Reset password for ${u.name}`}
                   disabled={u.source === "oidc"}
@@ -110,7 +110,7 @@ function UsersPart({ selfId }: { selfId: string }) {
                   Reset password
                 </Button>
                 <Button
-                  aria-label={isAdmin ? `Make ${u.name} user` : `Make ${u.name} admin`}
+                  aria-label={isAdmin ? `Make user: ${u.name}` : `Make admin: ${u.name}`}
                   disabled={isAdmin && protectedAdmin}
                   onClick={() => {
                     if (!window.confirm(isAdmin ? `Make ${u.name} a plain user?` : `Make ${u.name} an admin?`)) return;

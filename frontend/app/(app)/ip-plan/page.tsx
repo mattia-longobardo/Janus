@@ -101,7 +101,7 @@ export default function IpPlanPage() {
                   className="flex size-9 items-center justify-center rounded-md border border-line2 disabled:border-dashed disabled:text-muted">
                   <ChevronLeft className="size-4" aria-hidden />
                 </button>
-                <select aria-label="Block" value={page} onChange={(e) => setPage(Number(e.target.value))}
+                <select aria-label="Show block" value={page} onChange={(e) => setPage(Number(e.target.value))}
                   className="h-9 rounded-md border border-line2 bg-card px-2 font-mono text-[13px]">
                   {pages.map((b, i) => (
                     <option key={b.start} value={i}>

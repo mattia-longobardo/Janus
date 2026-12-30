@@ -345,7 +345,7 @@ function WindowCard({
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <input
             aria-label="Window name"
-            className="w-full bg-transparent text-[15px] font-semibold outline-none focus:underline"
+            className="min-h-8 w-full bg-transparent text-[15px] font-medium outline-none focus:underline"
             value={w.name}
             maxLength={64}
             onChange={(e) => set("name", e.target.value)}

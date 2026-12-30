@@ -3,12 +3,9 @@ import { expect, test } from "@playwright/test";
 import { overflow, settle, shot, smallTargets, watch } from "../helpers";
 
 // Every page of the app, on every viewport: renders, no console errors, no failed requests, no horizontal overflow.
-// Horizontal overflow found by this suite (PERS-1089), expected to fail until fixed.
-const KNOWN_OVERFLOW: Record<string, string[]> = {
-  "/guests": ["mobile-390", "mobile-360"], // guest table is wider than the screen, no scroll container
-  "/settings": ["mobile-390", "mobile-360"], // OIDC callback URL in a <code> that does not wrap
-  "/ip-plan": ["desktop-1280"], // ranges table spills 10 px out of the card
-};
+// Horizontal overflow found by this suite (PERS-1089), expected to fail until fixed. Bug #4 (/guests, /settings,
+// /ip-plan) is fixed by the PERS-1094 redesign.
+const KNOWN_OVERFLOW: Record<string, string[]> = {};
 
 const PAGES = ["/", "/map", "/devices", "/pending", "/guests", "/ip-plan", "/groups", "/events", "/settings"];
 

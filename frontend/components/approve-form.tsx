@@ -177,7 +177,7 @@ export function ApproveForm({
             <input
               type="radio"
               name={`access-${device.id}`}
-              className="mt-0.5 size-6 accent-[var(--text)]"
+              className="mt-0.5 size-6 shrink-0 accent-[var(--text)]"
               checked={choice === option.value}
               onChange={() => setAccess(option.value)}
               aria-label={option.label}
