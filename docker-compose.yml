@@ -9,8 +9,16 @@ services:
     image: janus:latest
     container_name: janus
     user: "1000:1000"
+    # Hardening (PERS-1090 SEC-07): no capability, no privilege gain, read-only root. Writable: /tmp and the
+    # Next.js cache (tmpfs), backups (bind mount).
     cap_drop:
-      - NET_RAW
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/frontend/.next/cache:uid=1000,gid=1000
     command: api
     environment:
       - JANUS_DATABASE_URL=postgresql+psycopg://janus:${DB_JANUS_PASSWORD}@postgres:5432/janus
@@ -76,7 +84,12 @@ services:
     container_name: janus-worker
     user: "1000:1000"
     cap_drop:
-      - NET_RAW
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
     depends_on:
       janus:
         condition: service_healthy
@@ -127,6 +140,15 @@ services:
     image: janus:latest
     container_name: janus-sentinel
     user: "1000:1000"
+    # Only NET_RAW, for the setcap'd janus-sniff (scapy capture and ARP sweep). no-new-privileges is NOT set: it
+    # would stop the kernel from granting that file capability (verified: PermissionError on the raw socket).
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_RAW
+    read_only: true
+    tmpfs:
+      - /tmp
     network_mode: host
     depends_on:
       janus:
@@ -163,7 +185,12 @@ services:
     container_name: janus-scanner
     user: "1000:1000"
     cap_drop:
-      - NET_RAW
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
     depends_on:
       janus:
         condition: service_healthy

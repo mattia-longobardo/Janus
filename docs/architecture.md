@@ -117,7 +117,13 @@ PostgreSQL, migrations in `backend/migrations/versions/` (applied at container s
 ## Security model
 
 - Single trust boundary at the web app: better-auth sign-in (password, optional OIDC with e-mail allowlist), same-origin check, then a shared secret to the loopback-only API.
-- Everything runs as user 1000. Only the sentinel needs raw sockets, granted to one binary via a file capability; the other containers drop `NET_RAW`.
+- Everything runs as user 1000 with a read-only root file system (`read_only: true`; writable: `/tmp` tmpfs for the
+  heartbeats, the Next.js cache tmpfs and the backups bind mount in `janus`). `janus`, `janus-worker` and
+  `janus-scanner` drop every capability and set `no-new-privileges`. The sentinel drops every capability except
+  `NET_RAW`, which its `janus-sniff` binary receives through a file capability; it cannot set `no-new-privileges`,
+  because that flag stops the kernel from granting file capabilities (verified: the raw socket fails with
+  `PermissionError`). It keeps a dedicated database role as possible future work: it writes devices, sightings,
+  events and settings, so a separate role would need most of the main role's rights.
 - Device identification uses only local data (OUI file, LAN announcements, DNS provider log); no external lookup services.
 - The Pi-hole admin password is never stored: cutover and rollback read it from an environment variable for one command.
 - Secrets saved from Settings (provider passwords, OIDC secrets, Gotify token, SMTP password) are encrypted with `JANUS_SECRET_KEY` (legacy values sealed with the `JANUS_INTERNAL_TOKEN` key open until `janus reseal`, run at every start; only `janus` receives the token); API responses return only set/unset booleans.

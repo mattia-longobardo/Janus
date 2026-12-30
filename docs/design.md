@@ -263,8 +263,9 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
   `JANUS_INTERNAL_TOKEN` key until `janus reseal`; only the `janus` container holds the token); responses carry only set/unset
   booleans; event payloads carry field names only. The Pi-hole admin password for cutover/rollback is read from an
   env variable for one command and never stored. Values of `.env` never appear in docs, logs or tests.
-- **Privileges.** User 1000 everywhere, `NET_RAW` dropped except for the sentinel's `janus-sniff` binary
-  (`setcap cap_net_raw+ep`); the scanner runs `nmap -sT`.
+- **Privileges.** User 1000 everywhere, read-only root file systems, every capability dropped and
+  `no-new-privileges`, except the sentinel, which keeps only `NET_RAW` for its `janus-sniff` binary
+  (`setcap cap_net_raw+ep`, incompatible with `no-new-privileges`); the scanner runs `nmap -sT`.
 - **Browser hardening.** HSTS, `X-Frame-Options: DENY`, `nosniff`, same-origin referrer, restrictive permissions
   policy (`next.config.ts`); a nonce-based Content-Security-Policy with `'strict-dynamic'` on every page
   (`lib/csp.ts`, `proxy.ts`): only the app's own bundle runs, no `eval`, no third-party origin; post-login redirects only to same-origin relative paths.
