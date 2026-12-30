@@ -12,7 +12,7 @@ rand() { head -c 32 /dev/urandom | base64 | tr -d '/+=' ; }
 
 export PYTHONPATH="$PWD/backend"
 export JANUS_DATABASE_URL="$JANUS_E2E_DATABASE_URL"
-export JANUS_INTERNAL_TOKEN="$(rand)" AUTH_SECRET="$(rand)"
+export JANUS_INTERNAL_TOKEN="$(rand)" JANUS_SECRET_KEY="$(rand)" AUTH_SECRET="$(rand)"
 export JANUS_PIHOLE_PASSWORD="" JANUS_DHCP_PROVIDER="none" JANUS_DNS_PROVIDER="none"
 export JANUS_SMTP_HOST="" JANUS_GOTIFY_URL="" JANUS_REDIS_URL="redis://127.0.0.1:1/0"
 export BACKEND_URL="http://127.0.0.1:${API_PORT}" AUTH_URL="http://127.0.0.1:${WEB_PORT}"

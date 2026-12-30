@@ -1058,18 +1058,26 @@ only `content-type`/`accept` plus `x-janus-user-id`/`x-janus-role` taken from th
 dropped) and returns only `content-type`, `cache-control`, `content-disposition`. Roles: every router also depends
 on `security.py::require_admin_for_writes`: `POST`/`PUT`/`PATCH`/`DELETE` need the `admin` role (better-auth's
 comma-separated list), anything else (`user`, no role) gets `403` "your account is read-only"; reads are open to
-every signed-in user. Non-admin users see a read-only notice on every page (`components/read-only-notice.tsx`). Validation
+every signed-in user. Non-admin users see a read-only notice on every page (`components/read-only-notice.tsx`).
+Content-Security-Policy (`lib/csp.ts`, set by `proxy.ts` on every page, `/login` included): a fresh nonce per
+request, `script-src 'self' 'nonce-…' 'strict-dynamic'` (Next.js puts the nonce on its scripts, `app/layout.tsx` on
+the theme script; lazily imported chunks load through `'strict-dynamic'`), `style-src 'self' 'unsafe-inline'`,
+`img-src 'self' data: blob:`, `font-src`/`connect-src 'self'`, `worker-src 'self' blob:`, `object-src 'none'`,
+`base-uri 'self'` (html-to-image needs a same-origin `<base>`), `form-action 'self'`, `frame-ancestors 'none'`; no
+`'unsafe-eval'` outside `next dev`, no CDN. Reading the nonce makes every page dynamically rendered. New front-end
+code (e.g. a 3D view) must ship its scripts, textures and models from the bundle: no CDN, no `eval`. Validation
 errors are returned as `{detail: [{loc, msg, type}]}` (`main.py`). `next.config.ts` sets security headers
 (`nosniff`, `DENY` framing, HSTS, same-origin referrer, permissions policy). `frontend/proxy.ts` (Next.js
 middleware) redirects unsigned pages to `/login?callbackUrl=` and answers `401` JSON for API calls.
 
 **Entry points.** `security.py`, `main.py`, `api/internal.py`; `app/api/[...path]/route.ts`, `lib/proxy.ts`,
-`lib/backend.ts`, `lib/auth/roles.ts`, `components/read-only-notice.tsx`, `proxy.ts`, `next.config.ts`.
+`lib/backend.ts`, `lib/auth/roles.ts`, `lib/csp.ts`, `components/read-only-notice.tsx`, `proxy.ts`, `next.config.ts`.
 
 **Tests.** `test_security.py` (`every_write_route_refuses_the_user_role`, role parsing), `test_api_groups.py` (`requires_internal_token`, `closed_when_token_not_configured`),
 `test_api_features.py` (`features_require_the_internal_token`), `test_api_providers.py`
 (`provider_routes_require_the_internal_token`); frontend `lib/proxy.test.ts`, `lib/auth/session-guard.test.ts`,
-`lib/auth/roles.test.ts`; e2e `security.spec.ts` (read-only user gets `403` and the notice).
+`lib/auth/roles.test.ts`, `lib/csp.test.ts`; e2e `security.spec.ts` (read-only user gets `403` and the notice; CSP
+header with a fresh nonce and no violation on every page, theme script, map PNG export, login).
 
 **Invariants.** New routers are included with `dependencies=protected` in `main.py`. The browser never reaches
 `/api/internal/*`. Every write needs the admin role, checked after the token (an outsider always gets `401`).

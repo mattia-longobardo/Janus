@@ -266,7 +266,8 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 - **Privileges.** User 1000 everywhere, `NET_RAW` dropped except for the sentinel's `janus-sniff` binary
   (`setcap cap_net_raw+ep`); the scanner runs `nmap -sT`.
 - **Browser hardening.** HSTS, `X-Frame-Options: DENY`, `nosniff`, same-origin referrer, restrictive permissions
-  policy (`next.config.ts`); post-login redirects only to same-origin relative paths.
+  policy (`next.config.ts`); a nonce-based Content-Security-Policy with `'strict-dynamic'` on every page
+  (`lib/csp.ts`, `proxy.ts`): only the app's own bundle runs, no `eval`, no third-party origin; post-login redirects only to same-origin relative paths.
 - **Tests never touch the network** (socket-level guard) and the repository never contains real MACs.
 
 ## Extension points

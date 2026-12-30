@@ -62,3 +62,68 @@ test.describe("sign-in rate limit per client (SEC-03)", () => {
     expect((await attempt(`198.51.100.${n}`)).status()).not.toBe(429);
   });
 });
+
+test.describe("Content-Security-Policy (SEC-09)", () => {
+  const PAGES = ["/", "/map", "/devices", "/pending", "/guests", "/ip-plan", "/groups", "/events", "/settings"];
+
+  async function watchCsp(page: import("@playwright/test").Page) {
+    const violations: string[] = [];
+    page.on("console", (m) => { if (/Content Security Policy|Refused to (load|execute|apply)/i.test(m.text())) violations.push(m.text()); });
+    await page.addInitScript(() => {
+      document.addEventListener("securitypolicyviolation", (e) => {
+        console.error(`Content Security Policy violation: ${e.violatedDirective} ${e.blockedURI}`);
+      });
+    });
+    return violations;
+  }
+
+  test("every page sends a nonce-based policy and runs without violations", async ({ page }) => {
+    const violations = await watchCsp(page);
+    const nonces = new Set<string>();
+    for (const path of PAGES) {
+      const res = await page.goto(path);
+      const csp = res!.headers()["content-security-policy"] ?? "";
+      expect(csp, path).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).not.toContain("unsafe-eval");
+      nonces.add(/'nonce-([^']+)'/.exec(csp)![1]);
+      await settle(page);
+    }
+    expect(nonces.size, "a fresh nonce per request").toBe(PAGES.length);
+    expect(violations).toEqual([]);
+  });
+
+  test("the theme script runs under the policy (no flash, no violation)", async ({ page }) => {
+    const violations = await watchCsp(page);
+    await page.goto("/devices");
+    await page.evaluate(() => localStorage.setItem("janus.theme", "dark"));
+    try {
+      await page.goto("/groups", { waitUntil: "commit" });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await settle(page);
+      expect(violations).toEqual([]);
+    } finally {
+      await page.evaluate(() => localStorage.removeItem("janus.theme"));
+    }
+  });
+
+  test("the map PNG export works under the policy", async ({ page }) => {
+    const violations = await watchCsp(page);
+    await page.goto("/map");
+    await settle(page);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export PNG" }).click()]);
+    expect(download.suggestedFilename()).toMatch(/\.png$/);
+    expect(violations).toEqual([]);
+  });
+
+  test("the login page has the policy too", async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, baseURL });
+    const page = await ctx.newPage();
+    const violations = await watchCsp(page);
+    const res = await page.goto("/login");
+    expect(res!.headers()["content-security-policy"]).toContain("'strict-dynamic'");
+    await expect(page.getByLabel("Username")).toBeVisible();
+    expect(violations).toEqual([]);
+    await ctx.close();
+  });
+});
