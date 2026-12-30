@@ -265,3 +265,25 @@ def test_second_dispatcher_backs_off_while_the_first_holds_the_lock(db, engine):
     emit(db, "device.new", "00:00:5E:00:53:40", {"ip": "192.168.1.243"})
     assert run() == 1
     assert len(senders["gotify"].sent) == 1
+
+
+def test_quiet_hours_defer_every_suppressed_event_instead_of_dropping_it(db, env):
+    """Bug #6: a risky service found at night is announced in the morning, not lost."""
+    senders, run = env
+    emit(db, "security.risky_service", "00:00:5E:00:53:42", {"port": 23, "service": "telnet"}, when=at(1, 23, 30))
+    emit(db, "security.new_port", "00:00:5E:00:53:42", {"port": 8080}, when=at(1, 23, 30))
+    run(now=at(1, 23, 31))
+    assert senders["gotify"].sent == []
+    pending = db.get(Setting, "notify.pending").value
+    assert len(pending) == 2 and all(e["deferred"] for e in pending)
+    run(now=at(2, 7, 5))
+    assert len(senders["gotify"].sent) == 2
+    assert db.get(Setting, "notify.pending").value == []
+
+
+def test_notifications_off_drop_instead_of_deferring(db, env):
+    senders, run = env
+    save_notify_settings(db, NotifySettings(enabled=False, email_recipient="owner@example.org"))
+    emit(db, "security.new_port", "00:00:5E:00:53:42", {"port": 8080}, when=at(1, 23, 30))
+    run(now=at(1, 23, 31))
+    assert db.get(Setting, "notify.pending").value == []

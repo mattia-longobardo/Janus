@@ -725,9 +725,9 @@ muting, debouncing and retries.
   - the first run sets the cursor at the newest event (no backlog flood); events younger than 30 s wait (settle);
   - channels = catalogue known, notifications on, not suppressed by schedule, channel ready and enabled, rule on.
     `notify.test` goes to its one channel when ready, even when notifications are off;
-  - quiet hours / maintenance: `infra.down`, `infra.up` and `device.offline` are *deferred* and sent when the window
-    ends if still relevant (still down / still offline with the same `last_seen`); every other suppressed event is
-    dropped;
+  - quiet hours / maintenance: every event they suppress is *deferred* and sent when the window ends;
+    `infra.down`, `infra.up` and `device.offline` only if still relevant (still down / still offline with the same
+    `last_seen`), the others always (at most 200 pending entries are kept);
   - `infra.up` is sent only if the matching `infra.down` was delivered (`notify.down_delivered`);
   - debounce: one notification per `type:subject` per hour (Redis db 3, `RedisDebouncer`; `notify.test` exempt);
   - delivery: permanent failures (4xx except 408/429, SMTP auth/refused) are not retried; transient ones are retried
@@ -760,8 +760,6 @@ muting, debouncing and retries.
 - New catalogue entries need seeded rules (migration) or they read as "off" in the dispatcher (`rules.get(..., False)`)
   while the API shows the catalogue default.
 
-**Open question.** [operations.md](operations.md#notifications) says "quiet hours defer non-urgent messages"; in the
-code only the three deferrable types are deferred and other suppressed events are dropped.
 
 ---
 

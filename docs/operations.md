@@ -95,7 +95,7 @@ Events are written to the `events` table and dispatched every 15 s, through the 
 | `device.ip_mismatch` | e-mail only |
 | `guest.added`, `guest.expired`, `guest.removed` | off (enable in Notifications rules) |
 
-Quiet hours defer non-urgent messages; Redis debouncing collapses bursts of the same alert.
+Quiet hours (and maintenance windows, for the muted types) defer non-urgent messages: they are sent when the window ends (offline and infrastructure alerts only if still true); Redis debouncing collapses bursts of the same alert.
 
 ## Tests
 

@@ -23,7 +23,9 @@ PENDING_KEY = "notify.pending"
 DOWN_DELIVERED_KEY = "notify.down_delivered"
 DEBOUNCE_S = 3600
 SETTLE = timedelta(seconds=30)
-DEFERRABLE = {"infra.down", "infra.up", "device.offline"}
+# Quiet hours and maintenance defer every event they suppress (operations.md: "quiet hours defer non-urgent
+# messages"); it is sent when the window ends if still relevant. Only these three can stop being relevant meanwhile
+# (`_still_relevant`); everything else is always delivered late rather than dropped (bug #6).
 MAX_PENDING = 200
 DISPATCH_LOCK = 0x4A414E5553
 
@@ -163,7 +165,7 @@ def dispatch_pending(
         payload = event.payload or {}
         at_local = event.ts.astimezone(tz)
         muted_then = alerts_muted(windows, event.ts, tz)
-        if event.type in DEFERRABLE and ns.enabled and suppressed_by_schedule(event.type, ns, at_local, muted_then):
+        if ns.enabled and suppressed_by_schedule(event.type, ns, at_local, muted_then):
             if not _still_relevant(db, event):
                 continue
             if suppressed_by_schedule(event.type, ns, now_local, muted_now):
