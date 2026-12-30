@@ -1,13 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
+import { IpGrid } from "@/components/ip-grid";
 import { devicesCsv } from "@/components/ip-plan-export";
-import { Button, Card, Notice, PageHeader } from "@/components/ui";
+import { Button, Card, Notice, PageHeader, inputClass } from "@/components/ui";
 import { useFeatures } from "@/lib/features";
 import { PENDING_COLOR, guestLook } from "@/lib/group-icons";
-import { buildCells, guestPool, inPool, lastOctet, poolUsage, rangeUsage, type Cell } from "@/lib/ipplan";
+import {
+  blocks,
+  buildCells,
+  guestPool,
+  inPool,
+  ipToInt,
+  parseSubnet,
+  poolUsage,
+  rangeLabel,
+  rangeUsage,
+  type Cell,
+} from "@/lib/ipplan";
 import { hasCapability } from "@/lib/provider-status";
 import { useSettings } from "@/lib/settings-context";
 import type { Device, Group } from "@/lib/types";
@@ -37,30 +49,45 @@ export default function IpPlanPage() {
   const groupsRes = useResource<Group[]>("/groups");
   const devices = devicesRes.data ?? [];
   const groups = groupsRes.data ?? [];
-  const cells = buildCells(groups, devices, settings.network.gateway);
-  const qStart = lastOctet(settings.network.quarantine_start);
-  const qEnd = lastOctet(settings.network.quarantine_end);
-  const gateway = lastOctet(settings.network.gateway);
+  const { network } = settings;
+  // Any subnet from /16 to /30, one /24 block at a time; the first block shown is the gateway's.
+  const subnet = parseSubnet(network.subnet, network.gateway);
+  const blockList = blocks(subnet);
+  const gateway = ipToInt(network.gateway);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const block = blockList.find((b) => b.start === chosen) ?? blockList.find((b) => b.start <= gateway && gateway <= b.end) ?? blockList[0];
+  const cells = buildCells(groups, devices, network.gateway, network.subnet, block);
+  const quarantinePool = { start: network.quarantine_start, end: network.quarantine_end };
+  const inQuarantine = (addr: number) => quarantine && inPool(addr, quarantinePool);
   const inUse = devices.filter((d) => d.static_ip).length;
 
   function cellStyle(cell: Cell): CSSProperties {
-    if (cell.octet === gateway) return solid(GATEWAY_COLOR);
-    if (cell.octet === 0 || cell.octet === 255) return UNASSIGNED;
+    if (cell.addr === gateway) return solid(GATEWAY_COLOR);
+    if (cell.reserved) return UNASSIGNED;
     if (cell.device) return solid(cell.group?.color ?? GATEWAY_COLOR);
     if (cell.group) return tint(cell.group.color);
-    if (quarantine && cell.octet >= qStart && cell.octet <= qEnd) return tint(PENDING_COLOR);
-    if (inPool(cell.octet, pool)) return tint(guestColor);
+    if (inQuarantine(cell.addr)) return tint(PENDING_COLOR);
+    if (inPool(cell.addr, pool)) return tint(guestColor);
     return UNASSIGNED;
   }
 
   function cellTitle(cell: Cell): string {
-    if (cell.octet === gateway) return `.${cell.octet} — gateway`;
-    if (cell.device) return `.${cell.octet} — ${cell.device.name}`;
-    if (cell.group) return `.${cell.octet} — free in ${cell.group.name}`;
-    if (quarantine && cell.octet >= qStart && cell.octet <= qEnd) return `.${cell.octet} — quarantine pool`;
-    if (inPool(cell.octet, pool)) return `.${cell.octet} — guest pool`;
-    return `.${cell.octet} — unassigned`;
+    if (cell.addr === gateway) return `${cell.ip} — gateway`;
+    if (cell.reserved) return `${cell.ip} — ${cell.addr === subnet.network ? "network" : "broadcast"}`;
+    if (cell.device) return `${cell.ip} — ${cell.device.name}`;
+    if (cell.group) return `${cell.ip} — free in ${cell.group.name}`;
+    if (inQuarantine(cell.addr)) return `${cell.ip} — quarantine pool`;
+    if (inPool(cell.addr, pool)) return `${cell.ip} — guest pool`;
+    return `${cell.ip} — unassigned`;
   }
+
+  // Reserved addresses by group, for the list that replaces the grid on small screens.
+  const byGroup = groups.map((g) => ({
+    group: g,
+    members: devices
+      .filter((d) => d.static_ip && ipToInt(g.range_start) <= ipToInt(d.static_ip) && ipToInt(d.static_ip) <= ipToInt(g.range_end))
+      .sort((a, b) => ipToInt(a.static_ip!) - ipToInt(b.static_ip!)),
+  }));
 
   function exportCsv() {
     const blob = new Blob([devicesCsv(devices, groups)], { type: "text/csv" });
@@ -84,21 +111,51 @@ export default function IpPlanPage() {
         }
       />
       {devicesRes.error && <Notice tone="error">{devicesRes.error}</Notice>}
-      <div className="flex flex-col items-start gap-6 xl:flex-row">
-        <Card aria-label="Address map" className="max-w-full overflow-x-auto p-[22px]">
-          <div role="grid" aria-label="Addresses" className="grid w-[640px] grid-cols-16 gap-[5px] lg:w-[776px]">
-            {cells.map((cell) => (
-              <div
-                key={cell.octet}
-                role="gridcell"
-                title={cellTitle(cell)}
-                className="flex h-9 items-center justify-center rounded-md font-mono text-xs font-medium lg:h-11"
-                style={cellStyle(cell)}
+      <div className="flex flex-col items-start gap-6 min-[1400px]:flex-row">
+        <Card aria-label="Addresses by range" className="w-full p-[22px] md:hidden">
+          <h2 className="mb-2 font-display text-[19px] font-bold">Addresses by range</h2>
+          <p className="border-b border-row py-[9px] font-mono text-[13px] text-text2">{network.gateway} · gateway</p>
+          {byGroup.map(({ group, members }) => (
+            <div key={group.id} className="border-b border-row py-[9px]">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                <span className="size-3 shrink-0 rounded-[3px]" style={{ background: group.color }} aria-hidden />
+                {group.name}
+                <span className="font-mono text-xs text-faint">{rangeLabel(group.range_start, group.range_end)}</span>
+              </p>
+              {members.length === 0 ? (
+                <p className="mt-1 text-xs text-muted">no reserved address</p>
+              ) : (
+                <ul className="mt-1">
+                  {members.map((d) => (
+                    <li key={d.id} className="flex justify-between gap-3 text-[13px]">
+                      <span className="min-w-0 truncate">{d.name}</span>
+                      <span className="shrink-0 font-mono text-text2">{d.static_ip}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </Card>
+        <Card aria-label="Address map" className="hidden max-w-full overflow-x-auto p-[22px] md:block">
+          {blockList.length > 1 && (
+            <label className="mb-4 flex items-center gap-3 text-sm text-muted">
+              Block
+              <select
+                aria-label="Block"
+                className={`${inputClass.replace("w-full ", "")} w-56 font-mono`}
+                value={block.start}
+                onChange={(e) => setChosen(Number(e.target.value))}
               >
-                {cell.octet}
-              </div>
-            ))}
-          </div>
+                {blockList.map((b) => (
+                  <option key={b.start} value={b.start}>
+                    {b.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <IpGrid label={`Addresses ${block.label}`} cells={cells} styleOf={cellStyle} titleOf={cellTitle} />
           <div className="mt-4 flex flex-wrap gap-5 text-xs text-muted">
             <span className="flex items-center gap-1.5">
               <span className="size-3.5 rounded" style={{ background: "#6FB7FF" }} />
@@ -126,10 +183,10 @@ export default function IpPlanPage() {
             </span>
           </div>
         </Card>
-        <Card className="flex w-full min-w-0 flex-col p-[22px] xl:flex-1">
+        <Card className="flex w-full min-w-0 flex-col p-[22px] min-[1400px]:flex-1">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="font-display text-[19px] font-bold">Ranges</h2>
-            <Link href="/groups" className="text-[13px] text-ok underline hover:text-text">
+            <Link href="/groups" className="inline-flex min-h-6 items-center text-[13px] text-ok underline hover:text-text">
               Edit groups →
             </Link>
           </div>
@@ -141,7 +198,7 @@ export default function IpPlanPage() {
                 <span className="flex flex-col gap-0.5">
                   <span className="text-sm font-medium">{g.name}</span>
                   <span className="font-mono text-xs text-faint">
-                    .{lastOctet(g.range_start)}–.{lastOctet(g.range_end)}
+                    {rangeLabel(g.range_start, g.range_end)}
                   </span>
                 </span>
                 <span className="font-mono text-[13px] text-text2">
@@ -156,11 +213,11 @@ export default function IpPlanPage() {
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium">Quarantine</span>
                 <span className="font-mono text-xs text-faint">
-                  .{qStart}–.{qEnd}
+                  {rangeLabel(quarantinePool.start, quarantinePool.end)}
                 </span>
               </span>
               <span className="font-mono text-[13px] text-text2">
-                {devices.filter((d) => d.access === "pending").length}/{qEnd - qStart + 1}
+                {devices.filter((d) => d.access === "pending").length}/{ipToInt(quarantinePool.end) - ipToInt(quarantinePool.start) + 1}
               </span>
             </div>
           )}
@@ -170,7 +227,7 @@ export default function IpPlanPage() {
               <span className="flex flex-col gap-0.5">
                 <span className="text-sm font-medium">Guests</span>
                 <span className="font-mono text-xs text-faint">
-                  .{lastOctet(pool.start)}–.{lastOctet(pool.end)}
+                  {rangeLabel(pool.start, pool.end)}
                 </span>
               </span>
               <span className="font-mono text-[13px] text-text2">

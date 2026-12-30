@@ -119,9 +119,14 @@ port-scan schedule.
 - "Sync now" (`components/sync-now.tsx`, admins only, shown with a DHCP provider that takes reservations) appears
   after Close gaps and after an approval on `/pending`: in `apply` it calls `POST /api/sync/apply` and shows the
   counts; in `dry-run` it writes nothing, shows the counts of `GET /api/sync/plan` and says how to enable writes.
-- The IP plan page draws the 256 addresses of the subnet as a grid with groups, devices, reserved slots, the
-  quarantine pool (only with a provider that has `QUARANTINE`) and the guest pool (used = guests whose current
-  address is inside it), and downloads `janus-ip-plan.csv` (`name,mac,static_ip,group`, pending devices excluded).
+- The IP plan page draws any subnet from `/16` to `/30` one `/24` block at a time (`lib/ipplan.ts` works on
+  32-bit addresses; a "Block" selector appears when there is more than one; the gateway's block is shown first).
+  Network and broadcast are those of the whole subnet. The grid (`components/ip-grid.tsx`) is an ARIA grid with a
+  roving tabindex: one Tab stop, arrows, Home/End (row), Ctrl+Home/End (block), PageUp/PageDown (4 rows). It
+  shows groups, devices, reserved slots, the quarantine pool (only with a provider that has `QUARANTINE`) and the
+  guest pool (used = guests whose current address is inside it). Below 768 px the grid gives way to a list of the
+  reserved addresses by range. The page downloads `janus-ip-plan.csv` (`name,mac,static_ip,group`, pending
+  devices excluded); ranges across blocks are labelled with full addresses (`rangeLabel`).
 - The Groups page edits groups (custom colour picker, icon, range, default access, offline alert, scan schedule),
   shows a read-only quarantine row and a Guests row (F11).
 
@@ -129,24 +134,20 @@ port-scan schedule.
 
 **Entry points.** `api/groups.py`; pages `/groups`, `/ip-plan`; `components/compact-group.tsx`, `components/sync-now.tsx`,
 `components/custom-color.tsx`, `components/look-picker.tsx`, `components/hours-rule.tsx`,
-`components/ip-plan-export.ts`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
+`components/ip-plan-export.ts`, `components/ip-grid.tsx`, `lib/ipplan.ts`, `lib/group-icons.tsx`.
 
 **Data.** `groups`; `devices.group_id`, `devices.static_ip`.
 
 **Tests.** `test_ipplan.py`, `test_api_groups.py` (incl. `compact_closes_gaps_in_order_and_keeps_pinned_addresses`);
 frontend `app/(app)/groups/groups-page.test.tsx`, `components/compact-group.test.tsx`, `components/sync-now.test.tsx`,
-`components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `lib/ipplan.test.ts`.
+`components/custom-color.test.tsx`, `components/ip-plan-export.test.ts`, `components/ip-grid.test.tsx`,
+`lib/ipplan.test.ts`; e2e `flows.spec.ts` (a `/23` draws 512 addresses in two blocks, keyboard moves the tab stop).
 
 **Invariants.**
 
 - Every static IP Janus writes passed `check_assignment` with the current plan.
 - The gateway and the providers' host IPs are never assigned to a device (compaction and planning).
 - Ranges never overlap each other or the quarantine/guest pools.
-
-**Open questions.**
-
-- `lib/ipplan.ts` indexes addresses by their last octet, so the IP plan grid assumes a `/24`, while the backend
-  accepts subnets from `/16` to `/30` (F20).
 
 ---
 

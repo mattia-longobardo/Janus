@@ -3,8 +3,7 @@ import { expect, request as pwRequest, test, type APIRequestContext } from "@pla
 import { settle, shot, watch } from "../helpers";
 
 // Main user flows. They write to the throwaway database only; no network provider is configured.
-// Known bugs are written as the expected behaviour and marked test.fail(): the suite stays green while they exist
-// and turns red (unexpected pass) once they are fixed, so the marker can be removed.
+// The bugs found by PERS-1089 are fixed; their tests stay as regression tests ("bug #N" in the title).
 test.describe.configure({ mode: "serial" });
 
 const tag = () => test.info().project.name.replace(/[^a-z0-9]/g, "");
@@ -143,7 +142,7 @@ test("theme choice persists across reloads (F30)", async ({ page }) => {
   await page.evaluate(() => localStorage.removeItem("janus.theme"));
 });
 
-test("KNOWN BUG: /settings renders on the server without a 500 and keeps the theme", async ({ page }) => {
+test("bug #1: /settings renders on the server without a 500 and keeps the theme", async ({ page }) => {
   await page.goto("/devices");
   await page.evaluate(() => localStorage.setItem("janus.theme", "dark"));
   try {
@@ -158,14 +157,14 @@ test("KNOWN BUG: /settings renders on the server without a 500 and keeps the the
 
 // --- Known open issues (docs/features.md "Open question"), expected to fail until fixed ---------------------------
 
-test("KNOWN BUG F16: the event type filter offers sync.mode, group.compacted and settings.*", async ({ page }) => {
+test("bug #8 (F16): the event type filter offers sync.mode, group.compacted and settings.*", async ({ page }) => {
   await page.goto("/events");
   await settle(page);
   const options = await page.locator("select").first().locator("option").evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
   expect(options).toEqual(expect.arrayContaining(["sync.mode", "group.compacted", "settings.network"]));
 });
 
-test("KNOWN BUG F2: Close gaps preview does not promise an immediate provider write", async ({ page }) => {
+test("bug #7 (F2): Close gaps preview does not promise an immediate provider write", async ({ page }) => {
   const api = page.request;
   // A group with a gap: its only member sits at the end of the range, so the preview has a move.
   const name = `Gaps ${tag()}`;
@@ -191,22 +190,37 @@ test("KNOWN BUG F2: Close gaps preview does not promise an immediate provider wr
   }
 });
 
-test("KNOWN BUG F2/F20: the IP plan grid draws every address of a /23", async ({ page }, info) => {
-  test.fail(true, "lib/ipplan.ts indexes by last octet: only 256 cells");
+test("F2/F20: the IP plan draws every address of a /23, one /24 block at a time (bug #5)", async ({ page }, info) => {
   const api = page.request;
   expect((await api.put("/api/settings", { data: { network: { subnet: "192.168.0.0/23" } } })).status()).toBe(200);
   try {
     await page.goto("/ip-plan");
     await settle(page);
     await shot(page, info, "ipplan_slash23");
-    const cells = await page.getByLabel("Address map").locator("[title]").count();
-    expect(cells).toBeGreaterThanOrEqual(510);
+    if (page.viewportSize()!.width < 768) {
+      // Small screens get a list by range instead of the grid, so nothing is cut off.
+      await expect(page.getByLabel("Address map")).toBeHidden();
+      await expect(page.getByRole("heading", { name: "Addresses by range" })).toBeVisible();
+      return;
+    }
+    const map = page.getByLabel("Address map");
+    await page.getByLabel("Block").selectOption({ index: 0 });
+    const first = await map.getByRole("gridcell").count();
+    await page.getByLabel("Block").selectOption({ index: 1 });
+    const second = await map.getByRole("gridcell").count();
+    expect(first + second).toBe(512);
+    // Roving tabindex: one tab stop, arrows move it.
+    const grid = map.getByRole("grid");
+    await expect(grid.locator('[tabindex="0"]')).toHaveCount(1);
+    await grid.locator('[tabindex="0"]').focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.locator(":focus")).toHaveAttribute("data-index", "1");
   } finally {
     await api.put("/api/settings", { data: { network: { subnet: null } } });
   }
 });
 
-test("KNOWN BUG F7/F28: a non-admin user cannot change enforcement or settings", async ({ page, baseURL }, info) => {
+test("bug #2 (F7/F28): a non-admin user cannot change enforcement or settings", async ({ page, baseURL }, info) => {
   test.setTimeout(60_000);
   const username = `viewer${tag()}`.slice(0, 30);
   const created = await page.request.post("/api/auth/admin/create-user", {

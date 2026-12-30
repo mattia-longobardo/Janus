@@ -13,7 +13,7 @@ import { api, errorText } from "@/lib/api";
 import { useFeatures } from "@/lib/features";
 import { ACCESS_LABELS } from "@/lib/format";
 import { PENDING_COLOR, QuarantineIcon, guestLook, iconFor } from "@/lib/group-icons";
-import { guestPool, lastOctet, rangeUsage } from "@/lib/ipplan";
+import { guestPool, lastOctet, rangeLabel, rangeUsage } from "@/lib/ipplan";
 import { hasCapability, lanOnlyAllowed } from "@/lib/provider-status";
 import { useSettings } from "@/lib/settings-context";
 import type { Access, Device, Group } from "@/lib/types";
@@ -38,7 +38,7 @@ const EMPTY: Draft = {
 };
 
 function span(start: string, end: string): string {
-  return `.${lastOctet(start)}–.${lastOctet(end)}`;
+  return rangeLabel(start, end);
 }
 
 export default function GroupsPage() {
