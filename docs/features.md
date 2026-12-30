@@ -899,15 +899,36 @@ infrastructure (groups with icon `wifi`, `router`, `server`) and devices reached
 (up to depth 6) in tiers, members in group boxes (pending in a "Quarantine"/"Pending" box), dashed Wi-Fi bus.
 Blocked devices are not drawn; guests are not in the device list. Drag to move, "Save layout", "Auto layout", draw
 an uplink from a node's bottom edge, click a line to remove it, double-click a node to open it, "Export PNG",
-show/hide IPs; saved positions are used only when their layout version matches.
+show/hide IPs; saved positions are used only when their layout version matches. The first fit keeps node text
+readable (min zoom 0.75 desktop, 0.7 under 768 px; "Fit to screen" may zoom further out); under 768 px the legend,
+counters and "New uplink" panel are hidden so they never cover the map.
 
-**Entry points.** `api/map.py`; page `/map`; `lib/map-layout.ts`.
+A "Map view" toggle switches between "Edit layout" (the React Flow editor, default) and a read-only "3D view"
+(`?view=3d`). The 3D view draws the same data (blocked devices and guests left out): the gateway router under a
+concrete gate, one plate per group on an arc with a patch cable to the gateway, pending devices in front of the gate
+with a blinking amber LED (static with reduced motion), a square status LED per device. The model of a device comes
+from its name/hostname, then its group icon (`components/map3d/kinds.ts`). Hover or the arrow keys (Enter opens,
+Escape clears) show name, IP and status in a live box; a click opens the device page. Budgets: three.js only in the
+chunk loaded when the 3D view opens (about 150 KB gzip with the add-ons), every part merged per material for the
+whole scene and status LEDs instanced (about 32 draw calls with shadows for the e2e seed, independent of the number
+of devices), DPR at most 1.5, DPR 1 without antialias or shadows on weak devices (≤ 4 cores or ≤ 4 GB), shadow map
+1024 under 768 px, render loop stopped off screen and in a background tab, auto-rotation only without reduced motion
+and stopped on the first drag or wheel. Without WebGL 2, or when the context is lost, the view shows "3D view is not
+available on this device" with "Open the 2D map". The view container exposes `data-state`
+(`loading|ready|fallback`), `data-draw-calls`, `data-triangles`, `data-fps` (about once per second) and
+`data-autorotate` for tests and manual GPU measurements.
+
+**Entry points.** `api/map.py`; page `/map` (`app/(app)/map/page.tsx` toggle, `map-editor.tsx` 2D editor loaded with
+`next/dynamic`, `map-3d.tsx` 3D view, `placeholder.tsx`); `lib/map-layout.ts`; `components/map3d/` (`scene.ts` and
+`models.ts`: the three.js chunk; `kinds.ts`, `types.ts`: no three.js).
 
 **Data.** `devices.map_x/map_y`, `links`, setting `map.layout_version`.
 
-**Tests.** `test_api_map.py`; frontend `lib/map-layout.test.ts`.
+**Tests.** `test_api_map.py`; frontend `lib/map-layout.test.ts`, `components/map3d/kinds.test.ts`; e2e
+`e2e/tests/three.spec.ts` (renders, < 100 draw calls on the mobile projects, fallback without WebGL 2, no
+auto-rotation with reduced motion, keyboard browsing).
 
-**Invariant.** Bump `LAYOUT_VERSION` in both `api/map.py` and `app/(app)/map/page.tsx` when the auto-layout changes
+**Invariant.** Bump `LAYOUT_VERSION` in both `api/map.py` and `app/(app)/map/map-editor.tsx` when the auto-layout changes
 meaning, so stale positions are ignored.
 
 ---

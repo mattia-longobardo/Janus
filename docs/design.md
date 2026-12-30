@@ -348,3 +348,15 @@ history and the existing docs.
     table headers, no mono `·` meta lines (pages use `Facts`), no `→` on links, no tinted icon tiles (a neutral tile
     with a group swatch). Destructive row actions sit behind a row menu (`components/row-menu.tsx`). *Rejected:*
     direction B (keep the warm cream palette, fix bugs only): cheaper, but no distinct identity and no 3D.
+19. **3D map with three.js, as a separate read-only view (PERS-1094).** The 2D React Flow editor stays the place to
+    edit; the 3D view only reads the same data. three.js (exact version pinned in `package.json`, self-hosted from
+    npm, add-ons from `three/examples/jsm`) lives only in `components/map3d/scene.ts` and `models.ts`, which
+    `map-3d.tsx` imports with `import()` when the view opens, so no other page pays for it. Models follow the
+    Khronos real-time asset guidelines: real proportions, small bevels (`RoundedBoxGeometry`), PBR materials under one
+    `RoomEnvironment` (PMREM, no texture files, nothing fetched: CSP `connect-src`/`img-src 'self'` holds),
+    Khronos PBR Neutral tone mapping, one key light with PCF soft shadows. Draw calls are bounded by merging every
+    part that shares a material for the whole scene and instancing the status LEDs; picking maps the hit triangle back
+    to its device. Fallbacks: no WebGL 2 or a lost context shows a message and a way back to the 2D map; weak devices
+    get DPR 1 without antialias and shadows; reduced motion turns off auto-rotation and blinking. *Rejected:* a CDN
+    build (CSP, offline LAN installs), react-three-fiber (more runtime for a static scene), and replacing the 2D
+    editor (editing in 3D is slower and less accessible).
