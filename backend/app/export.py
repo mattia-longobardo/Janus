@@ -10,7 +10,7 @@ from app.models import Device
 
 COLUMNS = ["Name", "Status", "Group", "Access", "Static IP", "Current IP", "MAC", "Private MAC", "Vendor",
            "DHCP hostname", "DNS name", "First seen", "Last seen", "Last scan"]
-ACCESS = {"authorized": "Full network", "lan_only": "LAN only", "pending": "Pending", "blocked": "Blocked"}
+ACCESS = {"authorized": "Full network", "lan_only": "LAN only", "pending": "Pending", "guest": "Guest", "blocked": "Blocked"}
 WIDTHS = [26, 10, 18, 14, 15, 15, 20, 12, 30, 22, 22, 18, 18, 18]
 # Names and hostnames come from devices on the LAN (DHCP/mDNS): a value that a spreadsheet would read as a formula
 # is written as plain text (OWASP CSV injection, PERS-1090 SEC-06).

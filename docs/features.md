@@ -938,8 +938,7 @@ meaning, so stale positions are ignored.
 
 **Invariant.** No exported cell is ever a formula.
 
-**Open question.** The Excel `Access` column has no label for `guest` (raw value is written); guests only appear
-with `access=guest`.
+Guests only appear with `access=guest`; every access value has a label in the `Access` column.
 
 ---
 
