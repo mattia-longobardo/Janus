@@ -21,11 +21,11 @@ export JANUS_ADMIN_USERNAME="${E2E_ADMIN_USER:-e2eadmin}" JANUS_ADMIN_PASSWORD="
 export AUTH_AUTHENTIK_ID="e2e" AUTH_AUTHENTIK_SECRET="e2e" AUTH_AUTHENTIK_ISSUER="http://127.0.0.1:9/application/o/janus/"
 
 psql "${JANUS_DATABASE_URL/+psycopg/}" -qc 'DROP SCHEMA IF EXISTS public CASCADE; DROP SCHEMA IF EXISTS auth CASCADE; CREATE SCHEMA public;'
-(cd backend && uv run --no-project --python 3.12 --with-requirements requirements.txt alembic upgrade head)
+(cd backend && uv run --no-project --python 3.12 --with-requirements requirements.lock alembic upgrade head)
 (cd frontend && node scripts/migrate-auth.mjs && node e2e/seed-users.mjs)
-(cd backend && uv run --no-project --python 3.12 --with-requirements requirements.txt python ../frontend/e2e/seed.py)
+(cd backend && uv run --no-project --python 3.12 --with-requirements requirements.lock python ../frontend/e2e/seed.py)
 
-(cd backend && exec uv run --no-project --python 3.12 --with-requirements requirements.txt \
+(cd backend && exec uv run --no-project --python 3.12 --with-requirements requirements.lock \
   uvicorn app.main:app --host 127.0.0.1 --port "$API_PORT" --log-level warning) &
 api=$!
 # Same layout as the image: standalone server with static assets and public/ copied next to it.
