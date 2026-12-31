@@ -15,13 +15,15 @@ import { adminLossTarget, canRemoveOrDemote, LAST_ADMIN_MESSAGE } from "@/lib/au
 // Keep the schema-affecting options (additional fields, username/admin
 // plugins) in sync with scripts/migrate-auth.mjs, which creates the tables.
 const pool = new Pool({ connectionString: authDatabaseUrl(), options: "-c search_path=auth" });
+// An idle connection that breaks (database restart) is replaced by the pool; without a listener it is an uncaught exception.
+pool.on("error", (err) => console.warn(`auth: idle database connection lost: ${err.message}`));
 
 const RETRY_MS = 15_000;
 
 // Server-side twin of the Settings UI rule: the last admin can be neither
 // deleted, banned nor demoted, whatever client calls the admin endpoints.
-const lastAdminGuard = createAuthMiddleware(async (ctx) => {
-  const userId = adminLossTarget(ctx.path, ctx.body);
+async function refuseLastAdminLoss(path: string, body: unknown) {
+  const userId = adminLossTarget(path, body);
   if (!userId) return;
   const { rows } = await pool.query<{ id: string; role: string | null; banned: boolean | null; banExpires: Date | null }>(
     `SELECT id, role, banned, "banExpires" FROM auth."user" WHERE id = $1 OR role LIKE '%admin%'`,
@@ -30,7 +32,20 @@ const lastAdminGuard = createAuthMiddleware(async (ctx) => {
   const target = rows.find((u) => u.id === userId);
   // An unknown id is left to the endpoint, which answers 404.
   if (target && !canRemoveOrDemote(target, rows)) throw new APIError("BAD_REQUEST", { message: LAST_ADMIN_MESSAGE });
-});
+}
+
+/**
+ * better-auth keeps the discovery document it read at start, so it would send the browser to an identity provider that
+ * stopped answering since: ask again before leaving Janus, and let the login page say that it is down.
+ */
+async function refuseSilentProvider(path: string, body: unknown, providers: AuthProvider[]) {
+  if (path !== "/sign-in/social") return;
+  const provider = providers.find((p) => p.id === (body as { provider?: unknown } | undefined)?.provider);
+  const reason = provider && (await probeDiscovery(provider.discovery_url));
+  if (!reason) return;
+  console.warn(`auth: OIDC provider "${provider.id}" does not answer at sign-in: ${reason}`);
+  throw new APIError("SERVICE_UNAVAILABLE", { message: "the identity provider does not answer" });
+}
 
 function build(cfg: AuthConfig, providers: AuthProvider[]) {
   return betterAuth({
@@ -42,7 +57,12 @@ function build(cfg: AuthConfig, providers: AuthProvider[]) {
     // An IdP account must never be attached to an existing (e.g. local) user.
     account: { accountLinking: { enabled: false } },
     user: { additionalFields: { source: { type: "string", defaultValue: "oidc", input: false } } },
-    hooks: { before: lastAdminGuard },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        await refuseLastAdminLoss(ctx.path, ctx.body);
+        await refuseSilentProvider(ctx.path, ctx.body, providers);
+      }),
+    },
     // Per-client rate-limit buckets behind cloudflared and Traefik (lib/auth/ip.ts).
     advanced: { ipAddress: { trustedProxies: trustedProxies() } },
     databaseHooks: {

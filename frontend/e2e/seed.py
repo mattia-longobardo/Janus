@@ -3,9 +3,11 @@
 Run from backend/ with JANUS_DATABASE_URL set (start-local.sh does it). Documentation MACs only.
 """
 
+import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from app import authconfig
 from app.db import SessionLocal
 from app.importer import import_csv
 from app.models import Access, Device, DeviceFact, Event, Group, Link, MaintenanceWindow, Service, Sighting
@@ -70,5 +72,8 @@ with SessionLocal() as db:
         (1500, "sync.applied", {"added": ["a", "b"], "removed": []}), (2900, "guest.expired", {"name": "Old visitor"}),
     ]:
         db.add(Event(type=kind, payload=payload, ts=now - timedelta(minutes=minutes)))
+    # Answers until a test switches it off (e2e/faults.mjs).
+    authconfig.save(db, None, [{"id": "test-idp", "name": "Test IdP", "client_id": "e2e", "client_secret": "e2e", "scopes": ["openid"],
+                                "discovery_url": f"http://127.0.0.1:{os.environ['E2E_FAULTS_PORT']}/.well-known/openid-configuration"}])
     db.commit()
     print(f"seed: imported {report.devices_created} devices, 13 pending, 1 risky service")

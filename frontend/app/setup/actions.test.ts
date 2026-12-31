@@ -40,3 +40,9 @@ it("returns a generic message for unexpected errors", async () => {
   const state = await createFirstAdmin({ error: null }, form("admin", "correct horse battery"));
   expect(state).toEqual({ error: "server" });
 });
+
+it("answers with the same message when the database is down before the first check", async () => {
+  getHasUsers.mockRejectedValue(new Error("connect ECONNREFUSED"));
+  expect(await createFirstAdmin({ error: null }, form("admin", "correct horse battery"))).toEqual({ error: "server" });
+  expect(createUser).not.toHaveBeenCalled();
+});

@@ -21,7 +21,17 @@ export async function proxy(req: NextRequest) {
   // The login page needs no session (and must not loop back to itself): only the CSP.
   if (req.nextUrl.pathname === "/login") return next();
   const path = `${req.nextUrl.pathname}${req.nextUrl.search}`;
-  const result = decide(path, Boolean(await getAllowedSession(req.headers)), await getHasUsers());
+  const signedIn = Boolean(await getAllowedSession(req.headers));
+  let hasUsers: boolean;
+  try {
+    hasUsers = await getHasUsers();
+  } catch (e) {
+    if (req.nextUrl.pathname !== "/setup") throw e;
+    // Database down: the login page says so, and a form already open gets its answer from the setup action, which
+    // checks for users again before it writes.
+    return req.method === "POST" ? next() : withCsp(NextResponse.redirect(new URL("/login", req.nextUrl.origin)));
+  }
+  const result = decide(path, signedIn, hasUsers);
   if (result.kind === "next") return next();
   if (result.kind === "json401") return withCsp(NextResponse.json({ detail: "not signed in" }, { status: 401 }));
   return withCsp(NextResponse.redirect(new URL(result.to, req.nextUrl.origin)));

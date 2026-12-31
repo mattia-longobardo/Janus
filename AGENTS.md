@@ -60,7 +60,8 @@ All commands from the repository root unless stated. Never print or commit the v
 | Frontend tests | `cd frontend && npm test` | vitest + Testing Library, jsdom |
 | Frontend type check | `cd frontend && npx tsc --noEmit` | there is no ESLint config: the type check is the lint |
 | Frontend build | `cd frontend && npm run build` | Next.js standalone output |
-| End-to-end (Playwright) | `cd frontend && npm run build && JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e` | starts a throwaway app (API :18000, web :13000, no network provider) on a database it **wipes** (use `janus_test`), seeds it through the importer and the sentinel recorder; 5 viewports (1440, 1280, 768, 390, 360) x 2 themes x 2 languages: overflow, 24 px targets and axe WCAG 2.2 AA on every page; `--project` runs one viewport |
+| End-to-end (Playwright) | `cd frontend && npm run build && JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e` | starts a throwaway app (API :18000, web :13000, no network provider) on a database it **wipes** (use `janus_test`), seeds it through the importer and the sentinel recorder; `e2e/faults.mjs` cuts its database and stops its test identity provider for real; 5 viewports (1440, 1280, 768, 390, 360) x 2 themes x 2 languages: overflow, 24 px targets and axe WCAG 2.2 AA on every page; `--project` runs one viewport |
+| End-to-end, first run | `cd frontend && E2E_FIRST_RUN=1 JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e:first-run` | the same app without users (API :18010, web :13010), for `/setup`; needs a database of its own, also wiped |
 | Compose check | `docker compose config -q` | only when `docker-compose.yml` changes |
 | Image + deploy | `make deploy` = `flock -n /var/lock/deploy-janus.lock docker compose up -d --build --wait` | migrations run at start in the `janus` container; see [docs/operations.md](docs/operations.md) |
 
@@ -71,6 +72,99 @@ Local development without Docker is possible but not scripted: FastAPI with `uvi
 `backend/`, with `JANUS_DATABASE_URL` and `JANUS_INTERNAL_TOKEN`) and `npm run dev` in `frontend/` with
 `BACKEND_URL`, the same `JANUS_INTERNAL_TOKEN`, `AUTH_SECRET`, `AUTH_URL` and `JANUS_DATABASE_URL`/`AUTH_DATABASE_URL`
 (run `node scripts/migrate-auth.mjs` once). The sentinel needs raw sockets on the host network; prefer the tests.
+
+## Module map
+
+It chooses the tests of a change and of a release (`test-policy`): run the module of each changed file and the modules of
+its "Used by". A file, with its `*.test.ts(x)`, is in one row or in "Critical or shared code". Add a file, module or dependency: update the map in
+the same commit. Commands run from the repository root; the frontend ones (`npx`, `npm`) from `frontend/`.
+
+### Backend
+
+A change to an API answer also needs the `web/` modules of the row. Tests: `backend/tests/`, the files in the command.
+
+| Changed files | Module | Command | Used by |
+|---|---|---|---|
+| `backend/app/{presence,export}.py`, `backend/app/api/{devices,conflicts}.py` | devices | `scripts/test.sh tests/test_api_devices.py tests/test_api_presence.py tests/test_presence.py tests/test_export.py` | approval, groups, guests, intel, overview, worker; web/devices, web/shell; e2e/flows |
+| `backend/app/{schedules,access_hours}.py`, `backend/app/api/groups.py` | groups | `scripts/test.sh tests/test_api_groups.py tests/test_schedules.py tests/test_access_hours.py` | approval, devices, guests, enforcement, health, worker; web/groups, web/hours, web/ip-plan; e2e/flows |
+| `backend/app/approval.py`, `backend/app/api/approval.py` | approval | `scripts/test.sh tests/test_approval.py tests/test_api_approval.py` | web/pending; e2e/flows |
+| `backend/app/guests.py`, `backend/app/api/guests.py` | guests | `scripts/test.sh tests/test_guests.py tests/test_api_guests.py` | groups (hours of guests), overview, worker; web/guests; e2e/flows |
+| `backend/app/enforcement/**`, `backend/app/api/sync.py` | enforcement | `scripts/test.sh tests/test_enforcement.py tests/test_api_sync.py` | approval, groups (hours), pihole (cutover), import, worker; web/settings; e2e/flows |
+| `backend/app/providers/pihole/**`, `backend/tests/providers/pihole/**`, `backend/tests/spikes/**` | pihole | `scripts/test.sh tests/providers/pihole` | providers (contract tests), enforcement; web/pihole |
+| `backend/app/providers/unifi/**`, `backend/tests/providers/unifi/**` | unifi | `scripts/test.sh tests/providers/unifi` | providers (contract tests), enforcement; web/unifi |
+| `backend/app/providers/{_template/**,README.md}`, `backend/app/api/providers.py`, `backend/tests/providers/{__init__.py,fixture_pkg/**}` | providers | `scripts/test.sh tests/providers/test_contract.py tests/providers/test_registry.py tests/test_provider_config.py tests/test_api_providers.py` | web/providers, web/settings |
+| `backend/app/intel/**`, `backend/app/api/intel.py` | intel | `scripts/test.sh tests/test_api_intel.py tests/test_dns_analysis.py tests/test_identity.py tests/test_nmap.py tests/test_oui.py tests/test_rules.py tests/test_scanner.py tests/test_scanning.py` | worker; web/devices; e2e/flows |
+| `backend/app/sentinel/**`, `backend/app/dnscheck.py` | sentinel | `scripts/test.sh tests/test_observe.py tests/test_record.py tests/test_sentinel_main.py tests/test_dnscheck.py` | every e2e flow (`e2e/seed.py`) |
+| `backend/app/notify/**`, `backend/app/api/notifications.py` | notify | `scripts/test.sh tests/test_dispatcher.py tests/test_notify_channels.py tests/test_notify_config.py tests/test_notify_policy.py tests/test_notify_render.py tests/test_api_notifications.py` | intel (scanner), overview, settings, worker; web/notifications, web/settings; e2e/features |
+| `backend/app/event_types.py`, `backend/app/api/events.py`, `frontend/lib/event-types.generated.ts` | events | `scripts/test.sh tests/test_event_types.py tests/test_api_events.py` | every module that logs an event (through `events.py`); web/events, web/notifications; e2e/flows |
+| `backend/app/maintenance.py`, `backend/app/api/maintenance.py` | maintenance | `scripts/test.sh tests/test_maintenance.py tests/test_api_maintenance.py` | devices (presence), intel (scanner), notify, worker; web/settings; e2e/flows |
+| `backend/app/health.py` | health | `scripts/test.sh tests/test_health.py` | devices, guests, worker (metrics); web/overview, web/devices; e2e/flows |
+| `backend/app/{worker,metrics}.py` | worker | `scripts/test.sh tests/test_worker.py tests/test_metrics.py` | — |
+| `backend/app/api/settings.py` | settings | `scripts/test.sh tests/test_api_settings.py` | web/settings; e2e/flows |
+| `backend/app/authconfig.py`, `backend/app/api/authconfig.py` | sign-in config | `scripts/test.sh tests/test_authconfig.py` | web/login, web/settings; e2e/auth, e2e/login-errors, e2e/first-run |
+| `backend/app/features.py`, `backend/app/api/{features,counts,map,services,health}.py` | overview | `scripts/test.sh tests/test_api_features.py tests/test_api_counts.py tests/test_api_map.py tests/test_api_services.py` | web/shell, web/overview, web/map, web/devices; e2e/features |
+| `backend/app/{importer,cli}.py` | import | `scripts/test.sh tests/test_importer.py tests/test_cli.py` | every e2e flow (`e2e/seed.py`) |
+
+### Frontend
+
+Tests sit next to the code; every change also needs `npx tsc --noEmit`.
+
+| Changed files | Module | Command | Used by |
+|---|---|---|---|
+| `frontend/app/login/**`, `frontend/app/setup/**`, `frontend/components/{auth-frame,password-field}.tsx`, `frontend/styles/auth.css`, `frontend/lib/i18n/messages/auth.ts` | web/login | `npx vitest run app/login app/setup` | e2e/auth, e2e/login-errors, e2e/first-run, e2e/layouts |
+| `frontend/app/(app)/{page,overview}.tsx`, `frontend/components/overview/**`, `frontend/styles/overview.css`, `frontend/lib/i18n/messages/overview.ts` | web/overview | `npx tsc --noEmit` (no unit tests) | e2e/board, e2e/layouts |
+| `frontend/components/board/**` | web/board | `npx vitest run components/board` | web/overview, web/map; e2e/board, e2e/layouts |
+| `frontend/app/(app)/map/**`, `frontend/components/map/**`, `frontend/lib/map-layout.ts`, `frontend/styles/map.css`, `frontend/lib/i18n/messages/map.ts` | web/map | `npx vitest run components/map lib/map-layout` | e2e/security (PNG export), e2e/layouts |
+| `frontend/app/(app)/devices/**`, `frontend/components/devices/**`, `frontend/lib/{filter,dns-types}.ts`, `frontend/styles/devices.css`, `frontend/lib/i18n/messages/devices.ts` | web/devices | `npx vitest run "app/(app)/devices" components/devices lib/filter lib/dns-types` | web/guests, web/pending, web/shell (search); e2e/flows, e2e/features, e2e/layouts |
+| `frontend/app/(app)/pending/**`, `frontend/components/pending/**`, `frontend/lib/i18n/messages/pending.ts` | web/pending | `npx vitest run components/pending` | web/devices; e2e/flows, e2e/layouts |
+| `frontend/app/(app)/guests/**`, `frontend/components/guests/**`, `frontend/lib/guests.ts`, `frontend/lib/i18n/messages/guests.ts` | web/guests | `npx vitest run "app/(app)/guests" components/guests lib/guests` | web/pending; e2e/flows, e2e/layouts |
+| `frontend/app/(app)/groups/**`, `frontend/components/groups/**`, `frontend/styles/groups.css`, `frontend/lib/i18n/messages/groups.ts` | web/groups | `npx vitest run "app/(app)/groups"` | e2e/flows, e2e/features, e2e/layouts |
+| `frontend/components/{hours,hours-editor}.tsx`, `frontend/lib/{schedule,use-schedule}.ts`, `frontend/lib/i18n/messages/hours.ts` | web/hours | `npx vitest run lib/schedule` | web/groups, web/guests, web/devices, web/map, web/overview; e2e/flows |
+| `frontend/app/(app)/ip-plan/**`, `frontend/components/ipplan/**`, `frontend/lib/{ipplan,ipplan-csv}.ts`, `frontend/lib/i18n/messages/ipplan.ts` | web/ip-plan | `npx vitest run lib/ipplan` | web/groups; e2e/flows, e2e/layouts |
+| `frontend/app/(app)/events/**`, `frontend/components/events/**`, `frontend/lib/events.ts`, `frontend/lib/i18n/messages/events.ts` | web/events | `npx vitest run components/events lib/events` | web/devices, web/notifications, web/overview; e2e/flows, e2e/layouts |
+| `frontend/app/(app)/notifications/**`, `frontend/components/notifications/**`, `frontend/lib/i18n/messages/notifications.ts` | web/notifications | `npx vitest run components/notifications` | e2e/layouts |
+| `frontend/app/(app)/settings/**`, `frontend/components/settings/**`, `frontend/components/{settings-network.ts,sync-now.tsx}`, `frontend/lib/days.ts`, `frontend/styles/settings.css`, `frontend/lib/i18n/messages/settings.ts` | web/settings | `npx vitest run components/settings components/sync-now lib/days` | web/notifications, web/providers, web/pihole, web/unifi (shared form parts); e2e/flows, e2e/security, e2e/layouts |
+| `frontend/app/(app)/{layout.tsx,more/**}`, `frontend/components/shell/**`, `frontend/lib/{nav,theme,shell-context,server-data}.{ts,tsx}`, `frontend/lib/i18n/messages/shell.ts` | web/shell | `npx vitest run lib/nav` | every signed-in page; every e2e flow |
+| `frontend/providers/*`, `frontend/app/(app)/integrations/**`, `frontend/lib/provider-status.ts`, `frontend/lib/i18n/messages/network.ts` | web/providers | `npx vitest run providers/generic-config-form providers/provider-page-gate "app/(app)/integrations" lib/provider-status` | web/settings, web/pihole, web/unifi, web/shell; e2e/layouts |
+| `frontend/providers/pihole/**` | web/pihole | `npx vitest run providers/pihole` | web/providers; e2e/layouts |
+| `frontend/providers/unifi/**` | web/unifi | `npx vitest run providers/unifi` | web/providers; e2e/layouts |
+
+### End-to-end flows
+
+Start the instance first (see "Run, test, lint"). A flow also runs when its own file changes.
+
+| Changed files | Module | Command | Used by |
+|---|---|---|---|
+| `frontend/e2e/tests/auth.spec.ts` | e2e/auth: sign-in, redirects, API boundary | `npm run e2e -- auth.spec` | — |
+| `frontend/e2e/tests/login-errors.spec.ts` | e2e/login-errors: the errors of the login page, caused for real | `npm run e2e -- login-errors` | — |
+| `frontend/e2e/tests/flows.spec.ts` | e2e/flows: approve, edit, groups, hours, guests, settings | `npm run e2e -- flows` | — |
+| `frontend/e2e/tests/features.spec.ts` | e2e/features: counts, notices, presence | `npm run e2e -- features` | — |
+| `frontend/e2e/tests/navigation.spec.ts` | e2e/navigation: menu, skip link, language | `npm run e2e -- navigation` | — |
+| `frontend/e2e/tests/board.spec.ts` | e2e/board: 3D board, fallbacks, contrast on glass | `npm run e2e -- board` | — |
+| `frontend/e2e/tests/security.spec.ts` | e2e/security: read-only user, rate limit, CSP | `npm run e2e -- security` | — |
+| `frontend/e2e/tests/layouts.spec.ts` | e2e/layouts: every route x width x theme x language | `npm run e2e -- layouts` (one route: `-g " devices$"`) | — |
+| `frontend/e2e/first-run/**`, `frontend/playwright.first-run.config.ts` | e2e/first-run: `/setup`, on an instance without users | `npm run e2e:first-run` | — |
+
+### Documentation
+
+| Changed files | Module | Command | Used by |
+|---|---|---|---|
+| `docs/**`, `README.md`, `AGENTS.md`, `.env.example`, `.gitignore`, `.github/**`, `frontend/public/robots.txt` | docs | `scripts/test.sh tests/test_repo_hygiene.py` | — |
+
+## Critical or shared code
+
+A file in this list starts the full suite (backend, vitest, build, end-to-end):
+
+- Data: `backend/migrations/**`, `backend/alembic.ini`, `backend/app/{models,db}.py`, `frontend/scripts/migrate-auth.mjs`
+- Auth and API boundary: `backend/app/security.py`, `backend/app/api/{internal,roles}.py`, `frontend/lib/auth/**`, `frontend/lib/{auth-actions,proxy,backend,csp}.ts`, `frontend/proxy.ts`, `frontend/app/api/**`, `frontend/next.config.ts`
+- Secrets and settings: `backend/app/{secretbox,settingsstore,config,netconfig,general}.py`
+- What Janus writes on the network: `backend/app/syncmode.py`, `backend/app/providers/{__init__,base,config,registry,runtime}.py`
+- Shared backend code: `backend/app/{__init__,main,events}.py`, `backend/app/api/__init__.py`, `backend/app/net/**`
+- Shared frontend code: `frontend/components/kit/**`, `frontend/components/{icons,device-row,link-filter,message}.tsx`, `frontend/app/{layout,error,not-found}.tsx`, `frontend/app/{globals.css,icon.svg,fonts/**}`, `frontend/styles/{tokens,base,app,desktop,phone,shared}.css`, `frontend/lib/i18n/{core.ts,index.tsx,server.ts,messages.test.ts}`, `frontend/lib/i18n/messages/{index,common,backend}.ts`, `frontend/lib/{api,backend-text,can-edit,colors,device-actions,devices,features,format,issues,layout,look,settings-context,status,types,use-format,use-now,use-resource,user-agent,vars}.{ts,tsx}`
+- Dependencies: `backend/requirements*`, `backend/pyproject.toml`, `frontend/{package,package-lock,tsconfig}.json`
+- Build and run: `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `entrypoint.sh`, `Makefile`, `scripts/test.sh`
+- Their tests: `backend/tests/test_{models,migrations,security,secretbox,settingsstore,netconfig,syncmode,ipplan,mac_names,no_network,repo_hygiene}.py`
+- Shared test code: `backend/tests/{conftest,fakes,fakes_provider}.py`, `backend/tests/fixtures/**`, `frontend/vitest.{config,setup}.ts`, `frontend/lib/test-data.ts`, `frontend/playwright.config.ts`, `frontend/e2e/*`
 
 ## Deploy
 

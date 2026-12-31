@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { query } = vi.hoisted(() => ({ query: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("pg", () => ({ Pool: class { query = query; } }));
+vi.mock("pg", () => ({ Pool: class { query = query; on() {} } }));
 vi.mock("better-auth", () => ({ betterAuth: vi.fn() }));
 vi.mock("better-auth/next-js", () => ({ nextCookies: vi.fn() }));
 vi.mock("better-auth/plugins", () => ({ admin: vi.fn(), username: vi.fn(), genericOAuth: vi.fn() }));

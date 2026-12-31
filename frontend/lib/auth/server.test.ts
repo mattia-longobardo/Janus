@@ -14,7 +14,7 @@ const { betterAuth, genericOAuth, fetchAuthConfig, query } = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("pg", () => ({ Pool: class { query = query; } }));
+vi.mock("pg", () => ({ Pool: class { query = query; on() {} } }));
 vi.mock("better-auth", () => ({ betterAuth }));
 // The middleware wrapper is better-auth's plumbing; the hook body is what is under test.
 vi.mock("better-auth/api", async (importOriginal) => ({
@@ -103,6 +103,29 @@ describe("getAuth", () => {
     const { getAuth } = await import("@/lib/auth/server");
     await getAuth();
     expect(betterAuth.mock.lastCall![0]).toMatchObject({ account: { accountLinking: { enabled: false } } });
+  });
+});
+
+describe("sign-in with a provider", () => {
+  it("is refused when the provider stopped answering since the start, and works again when it is back", async () => {
+    vi.resetModules();
+    betterAuth.mockClear();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fetchAuthConfig.mockResolvedValue({ ...CONFIG, providers: [provider("good")] });
+    let up = true;
+    vi.stubGlobal("fetch", vi.fn(async () => (up ? Response.json(DISCOVERY) : new Response(null, { status: 502 }))));
+    const { getAuth } = await import("@/lib/auth/server");
+    await getAuth();
+    const { before } = (betterAuth.mock.lastCall![0] as BuiltOptions).hooks;
+    const click = { path: "/sign-in/social", body: { provider: "good" } };
+
+    await expect(before(click)).resolves.toBeUndefined();
+    up = false;
+    await expect(before(click)).rejects.toMatchObject({ statusCode: 503 });
+    up = true;
+    await expect(before(click)).resolves.toBeUndefined();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });
 

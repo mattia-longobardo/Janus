@@ -9,9 +9,20 @@ import { getAuth, getHasUsers } from "@/lib/auth/server";
 /** Which field is wrong, or that the server failed: the form has the words. */
 export type SetupState = { error: "username" | "password" | "confirm" | "server" | null };
 
+/** Never hand better-auth or database internals to an unauthenticated visitor; the log keeps the detail. */
+function serverError(e: unknown): SetupState {
+  console.error("setup: creating the first admin failed", e);
+  return { error: "server" };
+}
 
 export async function createFirstAdmin(_prev: SetupState, formData: FormData): Promise<SetupState> {
-  if (await getHasUsers()) redirect("/login");
+  let closed: boolean;
+  try {
+    closed = await getHasUsers();
+  } catch (e) {
+    return serverError(e);
+  }
+  if (closed) redirect("/login");
 
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
@@ -33,9 +44,7 @@ export async function createFirstAdmin(_prev: SetupState, formData: FormData): P
     });
     await auth.api.signInUsername({ body: { username, password }, headers: await headers() });
   } catch (e) {
-    // Never hand better-auth or database internals to an unauthenticated visitor; the log keeps the detail.
-    console.error("setup: creating the first admin failed", e);
-    return { error: "server" };
+    return serverError(e);
   }
   redirect("/");
 }

@@ -1048,8 +1048,10 @@ roles are managed in the app.
 - Login page: username/password always, one button per configured provider (enabled, with a secret), safe
   `callbackUrl` (same-origin relative paths only), readable errors (`AccessDenied`). A provider left out after a
   failed discovery probe has no button on the login and setup pages (`server.ts::offeredProviders`) until it
-  answers again; a button whose IdP stops answering after the page loaded reports "<name> is not reachable right
-  now".
+  answers again. Discovery is asked once more at the click (`server.ts::refuseSilentProvider`): an IdP that stopped
+  answering gives `503` and the page says "<name> does not answer", instead of sending the browser to a dead address.
+- Database down: `/login` says so, when it opens or at the sign-in; `/setup` leads to `/login`, and a setup form already
+  open answers "Administrator not created" and keeps what was typed.
 
 **Configure.** `AUTH_SECRET`, `AUTH_URL` (from `JANUS_HOST`), `AUTH_DATABASE_URL`, `AUTH_AUTHENTIK_*`,
 `JANUS_OIDC_*`, `JANUS_ALLOWED_EMAILS`, `JANUS_ADMIN_*`; Settings → Sign-in and users.
@@ -1061,8 +1063,8 @@ roles are managed in the app.
 
 **Tests.** Backend `test_authconfig.py`; frontend `lib/auth/*.test.ts` (gate, last-admin, server, config, ip, roles,
 discovery, has-users, session-guard, callback-url), `app/login/login-form.test.tsx`, `app/setup/*.test.ts*`,
-`components/settings/settings.test.tsx`.
-
+`components/settings/settings.test.tsx`; e2e `auth.spec.ts`, `login-errors.spec.ts` (wrong password, too many attempts,
+provider or database down), `first-run/setup.spec.ts` (`/setup`: normal, different passwords, server error).
 
 **Invariants.**
 
@@ -1197,7 +1199,9 @@ ranges `00:00:5E:00:53:xx` / `02:00:5E:00:53:xx`. `test_migrations.py` checks th
 (Playwright, see AGENTS.md) runs against a local instance without a network provider; the Pi-hole and UniFi pages get
 their answers from `e2e/mocks.ts`. `layouts.spec.ts` opens every route of `e2e/routes.ts` at 1440, 1280, 768, 390 and
 360 px, light and dark, English and Italian, and fails on a script error, a failed request, horizontal overflow, a target
-under 24x24 px or an axe WCAG 2.2 AA violation. `board.spec.ts` checks the 3D fallbacks and measures the contrast of text
+under 24x24 px or an axe WCAG 2.2 AA violation. `login-errors.spec.ts` and `first-run/setup.spec.ts` apply the same rules
+(`e2e/checks.ts`) to the states of `/login` and `/setup`; `e2e/faults.mjs` causes the failures for real. `/setup` needs an
+instance without users (`E2E_FIRST_RUN=1`). `board.spec.ts` checks the 3D fallbacks and measures the contrast of text
 on glass from the pixels behind it.
 
 ---
