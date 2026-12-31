@@ -1,7 +1,8 @@
-// Content-Security-Policy with a per-request nonce (PERS-1090 SEC-09), set by proxy.ts on every page.
-// Scripts: only Next.js' own (nonce) and what they load ('strict-dynamic'): lazily imported chunks such as the
-// map's three.js work, inline or CDN scripts do not. Styles allow inline style attributes (React, @xyflow).
-// Images allow data:/blob: (html-to-image map export); workers blob:. No 'unsafe-eval' outside `next dev`.
+// Content-Security-Policy with a per-request nonce, set by proxy.ts on every page.
+// Scripts: only Next.js' own (nonce) and what they load ('strict-dynamic'): lazily imported chunks such as the 3D
+// board work, inline or CDN scripts do not. Styles: stylesheets of this origin; `style` attributes in HTML are
+// refused, so values known at run time go through the CSSOM (lib/vars.ts). Images allow data:/blob: (map PNG
+// export); workers blob:. `next dev` alone needs eval and injected <style> tags.
 
 export function newNonce(): string {
   const bytes = new Uint8Array(16);
@@ -13,7 +14,7 @@ export function contentSecurityPolicy(nonce: string, dev = process.env.NODE_ENV 
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline'",
+    dev ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     "img-src 'self' data: blob:",
     "font-src 'self'",
     "connect-src 'self'",

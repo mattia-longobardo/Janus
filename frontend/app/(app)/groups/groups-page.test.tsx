@@ -1,235 +1,182 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import GroupsPage from "@/app/(app)/groups/page";
+import { DialogsProvider } from "@/components/kit/dialogs";
 import { ApiError, api } from "@/lib/api";
 import * as featuresModule from "@/lib/features";
 import * as settingsModule from "@/lib/settings-context";
-import { GUEST_COLOR, GuestIconDefault, guestLook } from "@/lib/group-icons";
 import { makeGroup } from "@/lib/test-data";
-import type { Features, GuestSettings, ProviderRef } from "@/lib/types";
+import type { Features, GuestSettings, ProviderRef, Schedule } from "@/lib/types";
 
-const GROUPS = [makeGroup({ id: 1, name: "People" }), makeGroup({ id: 2, name: "Power meters", default_access: "lan_only" })];
-
-const state = vi.hoisted(() => ({
-  rules: { auto_remove_hours: null, inactive_remove_hours: 6, color: "#4FC3D9", icon: "guest" } as GuestSettings,
-  reloadRules: async () => {},
-  rulesError: null as string | null,
-}));
+const RULES: GuestSettings = { auto_remove_hours: null, inactive_remove_hours: 6, color: "#123456", icon: "guest", access_hours: null, hours: null };
+const nav = vi.hoisted(() => ({ query: "", push: vi.fn(), replace: vi.fn() }));
+const state = vi.hoisted(() => ({ groups: [] as unknown[], rules: undefined as unknown, rulesError: undefined as string | undefined }));
 const NONE: never[] = [];
 
+vi.mock("next/navigation", () => ({ useRouter: () => nav, useSearchParams: () => new URLSearchParams(nav.query), usePathname: () => "/groups" }));
 vi.mock("@/lib/use-resource", () => ({
-  useResource: (path: string) => ({
-    data: path === "/groups" ? GROUPS : path === "/guests/settings" ? state.rules : NONE,
-    error: path === "/guests/settings" ? state.rulesError : null,
+  useResource: (path: string | null) => ({
+    data: path === "/groups" ? state.groups : path === "/guests/settings" ? state.rules : NONE,
+    error: path === "/guests/settings" ? state.rulesError : undefined,
     loading: false,
-    reload: path === "/guests/settings" ? state.reloadRules : async () => {},
+    reload: async () => {},
   }),
 }));
 
 const pihole: ProviderRef = { kind: "pihole", label: "Pi-hole", capabilities: ["reservations", "quarantine"], policies: ["full", "lan_only"], down_since: null };
 const unifi: ProviderRef = { kind: "unifi", label: "UniFi", capabilities: ["reservations"], policies: ["full"], down_since: null };
+const hours = (supported: boolean) => ({ groups: supported, guests: supported, lease_s: 86_400, dry_run: false });
+const SLOT = { days: [0, 1], from: "22:00", to: "06:00" };
 
-function show(features: Features) {
+function show(features: Features, query = "") {
+  nav.query = query;
   vi.spyOn(featuresModule, "useFeatures").mockReturnValue({ features, reload: async () => {} });
-  render(<GroupsPage />);
+  render(<DialogsProvider><GroupsPage /></DialogsProvider>);
 }
+const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
+const access = () => [...(screen.getByLabelText("Starting access") as HTMLSelectElement).options].map((o) => o.text);
 
-const accessOptions = () => [...screen.getByRole("group", { name: "Default access" }).querySelectorAll("button")].map((b) => b.textContent);
+beforeEach(() => {
+  vi.restoreAllMocks();
+  nav.push.mockClear();
+  state.groups = [makeGroup({ id: 1, name: "People", scan_enabled: true }), makeGroup({ id: 2, name: "Power meters", default_access: "lan_only" })];
+  state.rules = RULES;
+  state.rulesError = undefined;
+});
 
-describe("GroupsPage follows the DHCP provider", () => {
-  it("lists the quarantine pool and offers LAN only with Pi-hole", async () => {
-    show({ providers: { dhcp: pihole, dns: null } });
-    expect(screen.getAllByText("Quarantine").length).toBeGreaterThan(0);
-    await userEvent.click(screen.getByRole("button", { name: /People/ }));
-    expect(accessOptions()).toEqual(["Full network", "LAN only"]);
+describe("groups follow the DHCP provider", () => {
+  it("lists the quarantine and offers LAN only with Pi-hole", () => {
+    show({ providers: { dhcp: pihole, dns: null }, hours: hours(true) }, "edit=1");
+    expect(screen.getByText("Quarantine")).toBeTruthy();
+    expect(access()).toEqual(["Full network", "LAN only"]);
   });
 
-  it("hides the quarantine row and LAN only with UniFi, except on a group that already has it", async () => {
-    show({ providers: { dhcp: unifi, dns: null } });
+  it("hides them with UniFi and refuses new access hours", () => {
+    show({ providers: { dhcp: unifi, dns: null }, hours: hours(false) }, "edit=1");
     expect(screen.queryByText("Quarantine")).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: /People/ }));
-    expect(accessOptions()).toEqual(["Full network"]);
-    await userEvent.click(screen.getByRole("button", { name: /Power meters/ }));
-    expect(accessOptions()).toEqual(["Full network", "LAN only"]);
+    expect(access()).toEqual(["Full network"]);
+    expect((screen.getByRole("radio", { name: "Only at certain hours" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/UniFi holds DHCP/)).toBeTruthy();
+  });
+
+  it("keeps LAN only on a group that already has it", () => {
+    show({ providers: { dhcp: unifi, dns: null } }, "edit=2");
+    expect(access()).toEqual(["Full network", "LAN only"]);
   });
 });
 
-describe("GroupsPage hours inputs", () => {
-  it("shows the unit inside the input as a suffix", async () => {
-    show({ providers: { dhcp: pihole, dns: null } });
-    await userEvent.click(screen.getByRole("button", { name: /People/ }));
-    for (const label of ["Offline hours", "Scan interval hours"]) {
-      const wrapper = screen.getByLabelText(label).parentElement as HTMLElement;
-      expect(wrapper.querySelector("[data-suffix]")?.textContent).toBe("h");
-    }
+describe("group editor", () => {
+  const features: Features = { providers: { dhcp: pihole, dns: null }, hours: hours(true) };
+
+  it("sends only what changed", async () => {
+    const patch = vi.spyOn(api, "patch").mockResolvedValue({});
+    show(features, "edit=1");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("switch", { name: "Alert when a device is offline for" }));
+    await save();
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/groups/1", { offline_alert_hours: 24 }));
+    expect(nav.push).toHaveBeenCalledWith("/groups", { scroll: false });
+  });
+
+  it("adds access hours, asks for a day before saving, and says when they end the next day", async () => {
+    state.groups = [makeGroup({ id: 1, access_hours: [SLOT] as Schedule })];
+    const patch = vi.spyOn(api, "patch").mockResolvedValue({});
+    show(features, "edit=1");
+    expect(screen.getByText(/Ends at 06:00/)).toBeTruthy();
+    const days = within(screen.getByRole("group", { name: "Days" }));
+    await userEvent.click(days.getByRole("button", { name: "Monday" }));
+    await userEvent.click(days.getByRole("button", { name: "Tuesday" }));
+    await save();
+    expect(patch).not.toHaveBeenCalled();
+    await userEvent.click(days.getByRole("button", { name: "Friday" }));
+    await save();
+    await waitFor(() => expect(patch).toHaveBeenCalledWith("/groups/1", { access_hours: [{ ...SLOT, days: [4] }] }));
+  });
+
+  it("cannot delete a group with devices", () => {
+    state.groups = [makeGroup({ id: 1, device_count: 3 })];
+    show(features, "edit=1");
+    expect((screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText("Move its 3 devices to another group first.")).toBeTruthy();
+  });
+
+  it("previews the closed gaps, then applies them on confirmation", async () => {
+    state.groups = [makeGroup({ id: 7, device_count: 2 })];
+    const post = vi.spyOn(api, "post").mockResolvedValue({ moves: [{ device_id: "a", name: "LAPTOP", from: "192.168.1.14", to: "192.168.1.11" }], unchanged: 1, pinned: [{ name: "Gateway", ip: "192.168.1.1" }] });
+    show(features, "edit=7");
+    await userEvent.click(screen.getByRole("button", { name: "Close gaps…" }));
+    expect(await screen.findByText("192.168.1.14 → 192.168.1.11")).toBeTruthy();
+    expect(screen.getByText("fixed")).toBeTruthy();
+    expect(post).toHaveBeenLastCalledWith("/groups/7/compact?dry_run=true");
+    await userEvent.click(screen.getByText("Apply"));
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith("/groups/7/compact?dry_run=false"));
+    expect(await screen.findByText("1 address changed.")).toBeTruthy();
   });
 });
 
-describe("guestLook", () => {
-  it("falls back to the default look for an invalid colour or an unknown icon", () => {
-    const look = guestLook({ guests: { enabled: true, pool: false, color: "red", icon: "nope" } });
-    expect(look.color).toBe(GUEST_COLOR);
-    expect(look.Icon).toBe(GuestIconDefault);
-    expect(guestLook({ guests: { enabled: true, pool: false, color: "#E58FB8", icon: "" } }).Icon).toBe(GuestIconDefault);
-  });
-});
+describe("guests editor", () => {
+  const guests: Features = { providers: { dhcp: null, dns: null }, guests: { enabled: true, pool: false, color: "#123456", icon: "guest" } };
 
-describe("GroupsPage guests editor", () => {
-  const guests: Features = { providers: { dhcp: null, dns: null }, guests: { enabled: true, pool: false, color: "#4FC3D9", icon: "guest" } };
-
-  function openGuests(features: Features = guests) {
-    show(features);
-    return userEvent.click(screen.getByRole("button", { name: /^Guests/ }));
-  }
-
-  it("opens from the Guests row with the guest look, pool and rules", async () => {
-    state.rules = { auto_remove_hours: null, inactive_remove_hours: 6, color: "#4FC3D9", icon: "guest" };
-    await openGuests();
-    expect(screen.getByRole("heading", { name: "Guests" })).toBeTruthy();
-    expect((screen.getByLabelText("Name") as HTMLInputElement).readOnly).toBe(true);
-    // The default guest colour is not in the palette, so it shows as the custom colour.
-    expect((screen.getByLabelText("Custom colour") as HTMLInputElement).value.toUpperCase()).toBe("#4FC3D9");
-    expect(screen.getByRole("button", { name: "Icon guest" }).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByLabelText("Hours not seen") as HTMLInputElement).value).toBe("6");
-    expect((screen.getByLabelText("Hours after added") as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByText("A guest's own expiry replaces both rules.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open guests list" }).getAttribute("href")).toBe("/guests");
-    expect(screen.queryByRole("button", { name: /Delete/ })).toBeNull();
-    const wrapper = screen.getByLabelText("Hours after added").parentElement as HTMLElement;
-    expect(wrapper.querySelector("[data-suffix]")?.textContent).toBe("h");
-  });
-
-  it("saves the pool to settings and the rules and look to the guest settings", async () => {
-    state.rules = { auto_remove_hours: null, inactive_remove_hours: 6, color: "#4FC3D9", icon: "guest" };
+  it("saves the pool to settings and only the changed rules to the guest settings", async () => {
     const put = vi.spyOn(api, "put").mockResolvedValue({});
-    await openGuests();
-    await userEvent.type(screen.getByLabelText("Range start"), "192.168.1.200");
-    await userEvent.type(screen.getByLabelText("Range end"), "192.168.1.229");
-    await userEvent.click(screen.getByRole("button", { name: "Color #E58FB8" }));
-    await userEvent.click(screen.getByRole("button", { name: "Icon phone" }));
-    await userEvent.click(screen.getByLabelText("Remove guests after a fixed time"));
-    expect((screen.getByLabelText("Hours after added") as HTMLInputElement).value).toBe("24");
-    await userEvent.click(screen.getByLabelText("Remove guests not seen for a while"));
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    show(guests, "edit=guests");
+    await userEvent.type(screen.getByLabelText("From"), "192.168.1.200");
+    await userEvent.type(screen.getByLabelText("To"), "192.168.1.229");
+    await userEvent.click(screen.getByRole("radio", { name: "Bronze" }));
+    await userEvent.click(screen.getByRole("switch", { name: "Remove after being added, once past" }));
+    await save();
     await waitFor(() => expect(put).toHaveBeenCalledTimes(2));
     expect(put).toHaveBeenNthCalledWith(1, "/settings", { network: { guest_start: "192.168.1.200", guest_end: "192.168.1.229" } });
-    expect(put).toHaveBeenNthCalledWith(2, "/guests/settings", {
-      auto_remove_hours: 24,
-      inactive_remove_hours: null,
-      color: "#E58FB8",
-      icon: "phone",
-    });
-    expect(await screen.findByText("Guests saved.")).toBeTruthy();
-  });
-
-  it("sends only the guest settings when the pool is unchanged", async () => {
-    state.rules = { auto_remove_hours: 24, inactive_remove_hours: null, color: "#4FC3D9", icon: "guest" };
-    const put = vi.spyOn(api, "put").mockResolvedValue({});
-    await openGuests();
-    const hours = screen.getByLabelText("Hours after added");
-    await userEvent.clear(hours);
-    await userEvent.type(hours, "48");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() =>
-      expect(put).toHaveBeenCalledWith("/guests/settings", { auto_remove_hours: 48, inactive_remove_hours: null, color: "#4FC3D9", icon: "guest" }),
-    );
-    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenNthCalledWith(2, "/guests/settings", { auto_remove_hours: 24, color: "#9A7240" });
   });
 
   it("asks for valid hours instead of saving", async () => {
-    state.rules = { auto_remove_hours: null, inactive_remove_hours: null, color: "#4FC3D9", icon: "guest" };
     const put = vi.spyOn(api, "put").mockResolvedValue({});
-    await openGuests();
-    await userEvent.click(screen.getByLabelText("Remove guests not seen for a while"));
-    const hours = screen.getByLabelText("Hours not seen");
-    await userEvent.clear(hours);
-    await userEvent.type(hours, "9000");
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Enter the hours as a whole number between 1 and 8760.");
+    show(guests, "edit=guests");
+    const field = screen.getByLabelText("Hours: Remove guests not seen for");
+    await userEvent.clear(field);
+    await userEvent.type(field, "9000");
+    await save();
+    expect(screen.getByText("Enter a whole number between 1 and 8,760.")).toBeTruthy();
     expect(put).not.toHaveBeenCalled();
   });
 
   it("shows a refused pool under its field and leaves the guest settings alone", async () => {
-    state.rules = { auto_remove_hours: null, inactive_remove_hours: null, color: "#4FC3D9", icon: "guest" };
-    const put = vi.spyOn(api, "put").mockRejectedValue(new ApiError(422, "guest_end: set it together with guest_start, or clear both"));
-    await openGuests();
-    await userEvent.type(screen.getByLabelText("Range start"), "192.168.1.200");
-    await userEvent.click(screen.getByLabelText("Remove guests after a fixed time"));
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    const error = await screen.findByText("set it together with guest_start, or clear both");
-    expect(error.id).toBe(screen.getByLabelText("Range end").getAttribute("aria-describedby"));
+    const put = vi.spyOn(api, "put").mockRejectedValue(new ApiError(422, "guest_end: some reason"));
+    show(guests, "edit=guests");
+    await userEvent.type(screen.getByLabelText("From"), "192.168.1.200");
+    await userEvent.click(screen.getByRole("switch", { name: "Remove after being added, once past" }));
+    await save();
+    const error = await screen.findByText("some reason");
+    expect(error.id).toBe(screen.getByLabelText("To").getAttribute("aria-describedby"));
     expect(put).toHaveBeenCalledTimes(1);
   });
 
-  it("reloads settings and features after a saved pool even when the guest settings are refused", async () => {
-    state.rules = { auto_remove_hours: null, inactive_remove_hours: null, color: "#4FC3D9", icon: "guest" };
-    const reloadSettings = vi.fn(async () => {});
-    const reloadFeatures = vi.fn(async () => {});
-    vi.spyOn(settingsModule, "useSettings").mockReturnValue({ settings: settingsModule.DEFAULT_SETTINGS, reload: reloadSettings });
-    vi.spyOn(featuresModule, "useFeatures").mockReturnValue({ features: guests, reload: reloadFeatures });
-    vi.spyOn(api, "put").mockImplementation(async (path: string) => {
-      if (path === "/guests/settings") throw new ApiError(422, "hours must be a whole number between 1 and 8760");
-      return {};
-    });
-    render(<GroupsPage />);
-    await userEvent.click(screen.getByRole("button", { name: /^Guests/ }));
-    await userEvent.type(screen.getByLabelText("Range start"), "192.168.1.200");
-    await userEvent.type(screen.getByLabelText("Range end"), "192.168.1.229");
-    await userEvent.click(screen.getByLabelText("Remove guests after a fixed time"));
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("hours must be a whole number between 1 and 8760");
-    expect(reloadSettings).toHaveBeenCalled();
-    expect(reloadFeatures).toHaveBeenCalled();
-  });
-
-  it("draws the Guests row with the configured look and pool", () => {
-    vi.spyOn(settingsModule, "useSettings").mockReturnValue({
-      settings: { ...settingsModule.DEFAULT_SETTINGS, network: { ...settingsModule.DEFAULT_SETTINGS.network, guest_start: "192.168.1.200", guest_end: "192.168.1.229" } },
-      reload: async () => {},
-    });
-    show({ ...guests, guests: { enabled: true, pool: true, color: "#E58FB8", icon: "phone" } });
-    const row = screen.getByRole("button", { name: /^Guests/ });
-    expect(row.textContent).toContain(".200–.229");
-    expect((row.querySelector("[aria-hidden]") as HTMLElement).style.color).toBe("rgb(229, 143, 184)");
-  });
-
-  it("keeps the refused rule and look edits when only the pool was saved", async () => {
-    state.rules = { auto_remove_hours: null, inactive_remove_hours: null, color: "#4FC3D9", icon: "guest" };
+  it("keeps the refused edits when only the pool was saved", async () => {
     let current = settingsModule.DEFAULT_SETTINGS;
-    const reloadSettings = vi.fn(async () => {
-      current = { ...current, network: { ...current.network, guest_start: "192.168.1.200", guest_end: "192.168.1.229" } };
-    });
-    vi.spyOn(settingsModule, "useSettings").mockImplementation(() => ({ settings: current, reload: reloadSettings }));
-    vi.spyOn(featuresModule, "useFeatures").mockReturnValue({ features: guests, reload: async () => {} });
+    const reload = vi.fn(async () => { current = { ...current, network: { ...current.network, guest_start: "192.168.1.200", guest_end: "192.168.1.229" } }; });
+    vi.spyOn(settingsModule, "useSettings").mockImplementation(() => ({ settings: current, reload }));
     vi.spyOn(api, "put").mockImplementation(async (path: string) => {
       if (path === "/guests/settings") throw new ApiError(422, "icon: too long");
       return {};
     });
-    render(<GroupsPage />);
-    await userEvent.click(screen.getByRole("button", { name: /^Guests/ }));
-    await userEvent.type(screen.getByLabelText("Range start"), "192.168.1.200");
-    await userEvent.type(screen.getByLabelText("Range end"), "192.168.1.229");
-    await userEvent.click(screen.getByRole("button", { name: "Color #E58FB8" }));
-    await userEvent.click(screen.getByLabelText("Remove guests after a fixed time"));
-    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("icon: too long");
-    expect(reloadSettings).toHaveBeenCalled();
-    expect((screen.getByLabelText("Range start") as HTMLInputElement).value).toBe("192.168.1.200");
-    expect((screen.getByLabelText("Remove guests after a fixed time") as HTMLInputElement).checked).toBe(true);
-    expect(screen.getByRole("button", { name: "Color #E58FB8" }).getAttribute("aria-pressed")).toBe("true");
-    expect((screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement).disabled).toBe(false);
+    show(guests, "edit=guests");
+    await userEvent.type(screen.getByLabelText("From"), "192.168.1.200");
+    await userEvent.type(screen.getByLabelText("To"), "192.168.1.229");
+    await userEvent.click(screen.getByRole("switch", { name: "Remove after being added, once past" }));
+    await save();
+    expect((await screen.findByRole("alert")).textContent).toContain("icon");
+    expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("192.168.1.200");
+    expect(screen.getByRole("switch", { name: "Remove after being added, once past" }).getAttribute("aria-checked")).toBe("true");
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("says when the guest settings cannot be loaded", async () => {
-    state.rules = undefined as unknown as GuestSettings;
+  it("says when the guest settings cannot be loaded", () => {
+    state.rules = undefined;
     state.rulesError = "Server error";
-    try {
-      await openGuests();
-      expect(screen.getByRole("alert").textContent).toBe("Guest settings could not be loaded: Server error");
-    } finally {
-      state.rulesError = null;
-    }
+    show(guests, "edit=guests");
+    expect(screen.getByRole("alert").textContent).toContain("Server error");
   });
 });

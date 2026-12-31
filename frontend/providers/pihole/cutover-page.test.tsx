@@ -25,18 +25,13 @@ describe("CutoverPage", () => {
     render(<CutoverPage />);
     expect(fetchSpy).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Run checks" }));
-    expect(await screen.findByText("Not ready yet")).toBeTruthy();
+    expect(await screen.findByText("Not ready yet: 1 to fix")).toBeTruthy();
     expect(String(fetchSpy.mock.calls[0][0])).toBe("/api/providers/pihole/preflight");
     expect(screen.getByText("DHCP role")).toBeTruthy();
-    expect(screen.getByText("Guest range")).toBeTruthy();
+    expect(screen.getByText("Guest pool")).toBeTruthy();
     expect(screen.getByText("Pi-hole is missing the tags")).toBeTruthy();
-    expect(screen.getAllByLabelText(/passed|failed|unknown/).map((el) => el.getAttribute("aria-label"))).toEqual([
-      "passed",
-      "failed",
-      "unknown",
-      "passed",
-      "unknown",
-    ]);
-    expect(screen.queryByRole("button", { name: /cutover/i })).toBeNull();
+    const results = screen.getAllByRole("row").slice(1).map((row) => row.querySelector(".st")?.textContent);
+    expect(results).toEqual(["Passed", "To fix", "Info", "Passed", "Info"]);
+    expect(screen.queryByRole("button", { name: /switch/i })).toBeNull();
   });
 });

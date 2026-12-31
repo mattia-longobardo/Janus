@@ -1,0 +1,56 @@
+/* Network map. xyflow gives the canvas; nodes, lines and panel follow the design's SVG map. */
+[data-layout="desktop"] .map .react-flow { --xy-node-border-radius: 4px; background: transparent; }
+[data-layout="desktop"] .map .react-flow__pane { cursor: grab; } [data-layout="desktop"] .map .react-flow__pane.dragging { cursor: grabbing; }
+.map .react-flow__node { cursor: pointer; font-size: var(--fs-12); color: var(--ink); } .map .react-flow__node.draggable { cursor: grab; } .map .react-flow__node.dragging { cursor: grabbing; }
+.map .react-flow__node.is-passive { pointer-events: none !important; }
+.map .react-flow__node:focus { outline: none; }
+.map .react-flow__node:focus-visible .mn { outline: 2.5px solid var(--focus); outline-offset: 1px; }
+.map .react-flow__handle { width: 1px; height: 1px; min-width: 0; min-height: 0; border: 0; background: transparent; opacity: 0; pointer-events: none; }
+.mn { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 10px 0 12px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface-1); }
+.mn::before { content: ""; position: absolute; left: -1px; top: 6px; bottom: 6px; width: 3px; border-radius: 1px; background: var(--gc, transparent); }
+.mn--gw::before { display: none; }
+.mn > svg { flex: none; width: 16px; height: 16px; color: var(--ink-2); }
+.mn > i { flex: none; width: 8px; height: 8px; border-radius: 2px; border: 1.5px solid var(--off); }
+.mn[data-s="ok"] > i { border: 0; background: var(--ok); } .mn[data-s="wait"] > i { border: 0; background: var(--wait); } .mn[data-s="down"] > i { border: 0; background: var(--down); }
+.mn__b { flex: 1; min-width: 0; display: grid; line-height: 1.25; } .mn__b b, .mn__b small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn__b b { font-weight: 600; } .mn__b small { color: var(--ink-2); font-size: var(--fs-12); } .mn__b small.is-wrong { color: var(--down-ink); font-weight: 600; }
+.mn[data-s="off"] { border-style: dotted; background: var(--surface-0); } .mn[data-s="off"] b { color: var(--ink-2); }
+.mn[data-s="wait"] { border: 1.5px dashed var(--wait); } .mn[data-s="down"], .mn[data-h="critical"] { border: 1.6px solid var(--down); } .mn[data-h="warning"] { border: 1.6px solid var(--wait); }
+.mn > .mn__w { color: var(--wait-ink); } .mn[data-h="critical"] > .mn__w { color: var(--down-ink); }
+.mn.is-sel { border: 2px solid var(--ink); }
+.mbox { width: 100%; height: 100%; border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--gc, var(--ink-3)) 6%, var(--surface-1)); }
+.mbox p { display: flex; align-items: center; gap: 8px; margin: 0; padding: 9px 12px 0; font-size: var(--fs-12); line-height: 16px; }
+.mbox i { flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--gc, var(--ink-3)); } .mbox b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; } .mbox .num { margin-left: auto; flex: none; color: var(--ink-2); }
+.mbox--wait { border: 1.5px dashed var(--wait); background: var(--wait-bg); } .mbox--wait i { background: var(--wait); } .mbox--wait .num { color: var(--ink); }
+.mwires { display: block; overflow: visible; pointer-events: none; }
+.mwires .edge, .mleg .edge, .map .react-flow__edge.edge .react-flow__edge-path { fill: none; stroke: var(--line-strong); stroke-width: 1.4; }
+.mleg .edge--wifi, .map .react-flow__edge.edge--wifi .react-flow__edge-path { stroke: var(--link); stroke-dasharray: 5 4; }
+.mwires .edge--unset, .mleg .edge--unset { stroke-dasharray: 1.5 4; }
+.mleg { margin: 0; pointer-events: none; } .mleg span { display: inline-flex; align-items: center; } .mleg i { width: 9px; height: 9px; margin-right: 6px; border-radius: 2px; background: var(--gc); }
+.mside:focus { outline: none; } .mside:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mside .kv { padding: 12px 16px; font-size: var(--fs-13); }
+.mside__x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--ink-2); cursor: pointer; } .mside__x:hover { background: var(--surface-2); }
+.mside__x svg, .mside__i svg { width: 16px; height: 16px; }
+.mside__i { display: grid; gap: 6px; margin: 0; padding: 0 16px 12px; list-style: none; font-size: var(--fs-13); } .mside__i li { display: flex; gap: 8px; } .mside__i svg { flex: none; margin-top: 1px; color: var(--down-ink); }
+.mside__f { display: grid; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); } .mside__n { margin: 0; padding: 12px 16px; border-top: 1px solid var(--line); font-size: var(--fs-13); color: var(--ink-2); }
+.mside__a { display: flex; justify-content: flex-end; gap: 8px; } .mside__l { font-size: var(--fs-12); font-weight: 600; } .mside__e { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--ink); font-weight: 400; }
+.mside .card__f { margin: 0; }
+[data-layout="desktop"] .map + .savebar { margin-top: 12px; }
+
+/* phone tree */
+.tree .row--still { cursor: default; } .tree ul[hidden] { display: none; } .tree > li + li { border-top: 1px solid var(--line); }
+.sec--first { margin-top: 8px; }
+.mside .card__f a { display: inline-block; padding: 5px 0; } [data-layout="desktop"] .bar .chk { min-height: 32px; }
+.m-sub + .chips { margin-top: 8px; }
+
+/* provider pages */
+.chk-v { margin: 0; } .chk-v:empty { display: none; } .chk-t { border-top: 1px solid var(--line); overflow-x: auto; }
+.chk-t .dt tbody th { position: static; height: 42px; border-bottom: 1px solid var(--line); color: var(--ink); font-weight: 600; } .chk-t .dt tbody tr:last-child th { border-bottom: 0; }
+.chk-t .dt td:last-child { padding-block: 8px; white-space: normal; overflow-wrap: anywhere; }
+.kv__r { display: contents; }
+.m .sec > .b-row { grid-template-columns: 1fr; margin: 12px var(--pad) 0; }
+.m .row--kv .row__b + .st { flex: none; font-size: var(--fs-13); } .m .row--kv .row__b .row__t { white-space: normal; } .m .row__sub { overflow-wrap: anywhere; }
+.gh--name { text-transform: none !important; }
+.sheet__b--gap { display: grid; padding-top: 14px; } .sheet__b--gap .note { margin: 0; }
+.dt .nm, .card__f2 > a { min-height: 24px; } .card__f2 > a { display: inline-flex; align-items: center; } .dt .nm { align-items: center; }
+.mside .seg3 button:disabled[aria-checked="true"] { background: var(--ink-3); color: var(--surface-1); }

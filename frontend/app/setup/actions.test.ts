@@ -29,15 +29,14 @@ beforeEach(() => {
 });
 
 it("keeps the specific validation messages", async () => {
-  expect((await createFirstAdmin({ error: null }, form("A!", "correct horse battery"))).error).toMatch(/Username must be/);
-  expect((await createFirstAdmin({ error: null }, form("admin", "short"))).error).toMatch(/at least 12/);
-  expect((await createFirstAdmin({ error: null }, form("admin", "correct horse battery", "other one here"))).error).toMatch(/do not match/);
+  expect((await createFirstAdmin({ error: null }, form("A!", "correct horse battery"))).error).toBe("username");
+  expect((await createFirstAdmin({ error: null }, form("admin", "short"))).error).toBe("password");
+  expect((await createFirstAdmin({ error: null }, form("admin", "correct horse battery", "other one here"))).error).toBe("confirm");
   expect(createUser).not.toHaveBeenCalled();
 });
 
 it("returns a generic message for unexpected errors", async () => {
   createUser.mockRejectedValue(new Error('relation "auth.user" does not exist'));
   const state = await createFirstAdmin({ error: null }, form("admin", "correct horse battery"));
-  expect(state.error).toBe("Could not create the administrator. Check the server log and try again.");
-  expect(state.error).not.toContain("relation");
+  expect(state).toEqual({ error: "server" });
 });

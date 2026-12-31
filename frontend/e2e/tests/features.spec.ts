@@ -16,21 +16,21 @@ test("GET /api/counts matches the device list (feature 4)", async ({ request }) 
 });
 
 test("the sidebar shows the counts of /api/counts (feature 4)", async ({ page }, info) => {
-  test.skip(!/desktop/.test(info.project.name), "the sidebar is a drawer on small screens");
+  test.skip(!/desktop/.test(info.project.name), "a phone has a tab bar");
   const counts = page.waitForResponse((r) => r.url().endsWith("/api/counts") && r.ok());
   await page.goto("/");
   const body = await (await counts).json();
   await settle(page);
   // Badges show only counts above zero; the seed always has approved devices.
-  await expect(page.getByRole("link", { name: /^Devices/ }).first()).toHaveText(`Devices${body.devices}`);
-  if (body.pending > 0) await expect(page.getByRole("link", { name: /^Pending/ }).first()).toHaveText(`Pending${body.pending}`);
+  await expect(page.getByRole("link", { name: /^Devices/ }).first()).toHaveText(`Devices: ${body.devices}`);
+  if (body.pending > 0) await expect(page.getByRole("link", { name: /^Pending/ }).first()).toHaveText(`Pending: ${body.pending}`);
 });
 
 test("the Groups page warns while no group runs scheduled scans (feature 2)", async ({ page }) => {
   const groups: { scan_enabled: boolean }[] = await (await page.request.get("/api/groups")).json();
   await page.goto("/groups");
   await settle(page);
-  const warning = page.getByText("Scheduled port scans are off in every group");
+  const warning = page.getByText("Port scans are off in every group");
   if (groups.length > 0 && groups.every((g) => !g.scan_enabled)) await expect(warning).toBeVisible();
   else await expect(warning).toHaveCount(0);
 });
@@ -50,9 +50,6 @@ test("the device page shows the presence timeline (feature 9)", async ({ page })
   expect((await page.request.get(`/api/devices/${laptop.id}/presence?hours=169`)).status()).toBe(422);
   await page.goto(`/devices/${laptop.id}`);
   await settle(page);
-  const section = page.locator("section").filter({ has: page.getByRole("heading", { name: "Presence" }) });
-  await expect(section.getByText(/seen \d+% of the time/)).toBeVisible();
-  await expect(section.getByTestId("presence-period").first()).toBeAttached();
-  await section.getByLabel("Presence period").selectOption("168");
-  await expect(section.getByText(/seen \d+% of the time/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Presence/ })).toBeVisible();
+  await expect(page.getByRole("img", { name: /^Presence by hour/ }).first()).toBeVisible();
 });

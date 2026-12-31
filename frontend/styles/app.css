@@ -1,0 +1,38 @@
+/* What the design did not have as a class: values that were inline styles in the prototype, and small joins between parts. */
+.w46 { width: 46%; } .w72 { width: 72%; }
+.banners { display: grid; gap: 10px; margin-bottom: 14px; }
+.m .banners { margin: 12px var(--pad) 0; } .m .banners .banner { margin: 0; }
+.spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+.btn:disabled, .b:disabled { background: var(--surface-2); color: var(--ink-3); border-color: var(--line); cursor: not-allowed; }
+.b--g { background: transparent; color: var(--link); }
+.m .b { font: inherit; font-size: var(--fs-16); font-weight: 650; }
+.sw2:disabled, .m .sw2:disabled { opacity: .5; cursor: not-allowed; }
+.fs { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
+.message { display: grid; place-items: center; min-height: 100dvh; padding: 24px; }
+
+/* menu */
+.rail__g { display: grid; gap: 1px; }
+.sys__u { align-items: center; gap: 8px; } .sys__n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sys__o { min-height: 24px; padding: 0 4px; border: 0; background: none; color: var(--link); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+[data-layout="desktop"] .skip { position: fixed; z-index: 9; left: 14px; top: -60px; padding: 8px 12px; border-radius: 12px; background: var(--ink); color: var(--surface-1); }
+[data-layout="desktop"] .skip:focus { top: 14px; }
+.page:focus, .m-main:focus, .message:focus { outline: none; }
+.pal__in input[type="search"]::-webkit-search-cancel-button, .srch input::-webkit-search-cancel-button { display: none; }
+@media (max-width: 1099px) and (min-width: 768px) { .rail .rail__g { justify-items: center; } }
+
+/* dialogs and toast live in a phone frame without its size, on both layouts */
+.m--host { position: static !important; min-height: 0 !important; max-width: none !important; margin: 0 !important; box-shadow: none !important; }
+.sheet__top { touch-action: none; }
+[data-layout="phone"]:has(.has-act) .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+[data-layout="desktop"] .toast { position: fixed; right: 20px; bottom: 20px; z-index: 40; display: flex; align-items: center; gap: 12px; max-width: 440px; min-height: 44px; padding: 8px 8px 8px 16px; border-radius: var(--r-row); background: var(--ink); color: var(--surface-1); font-size: var(--fs-13); font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+[data-layout="desktop"] .toast button { min-height: 32px; padding: 0 10px; border: 0; background: transparent; color: inherit; font-weight: 750; text-decoration: underline; cursor: pointer; }
+.toast > span:only-child { padding-right: 8px; }
+.srch--in { position: static !important; }
+.prefs { display: grid; gap: 10px; margin: 0 var(--pad); }
+.pager { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding: 8px 12px; font-size: var(--fs-13); color: var(--ink-2); }
+html:has(.m) { scroll-padding: 64px 0 104px; }
+@media (min-width: 520px) { [data-layout="phone"] { background: var(--surface-2); min-height: 100dvh; } }
+.gi[data-g="custom"], .tile[data-g="custom"] { background: color-mix(in srgb, var(--gc) 16%, var(--surface-1)); }
+
+/* sign-in */
+.auth .idp__off { margin: 0; } .auth .note { margin-top: 12px; }

@@ -33,12 +33,12 @@ Follow skill `coding-hygiene` and the "Coding hygiene" section of `/home/mattia/
       app/notify/            catalogue, policy, channels, dispatcher, rendering
       app/net/               MAC, hostnames, IP plan rules
       app/*.py               approval, guests, presence, health, netconfig, settings store, secretbox, import/export, CLI
-      migrations/versions/   Alembic revisions 0001-0009 (hand-written)
+      migrations/versions/   Alembic revisions 0001-0011 (hand-written)
       tests/                 pytest suite (fakes.py, fakes_provider.py, providers/, fixtures/, spikes/)
     frontend/
       app/                   Next.js App Router pages; app/api/[...path] proxies to FastAPI; app/api/auth better-auth
-      components/            shared UI (ui.tsx primitives, device table, approve form, sidebar, ...)
-      lib/                   API client, data hooks, auth (lib/auth/), proxy, formatting, map layout, ...
+      components/            kit/ (shared parts), shell/ (menu, tab bar), board/ (3D), one folder per page (desktop + phone)
+      lib/                   i18n/ (texts), API client, data hooks, auth (lib/auth/), proxy, formatting, map layout, ...
       providers/             frontend part of provider plugins (registry.ts, generic config form, pages)
       proxy.ts               Next.js middleware: session guard and /setup redirect
       scripts/migrate-auth.mjs  better-auth schema migration, run at container start
@@ -60,7 +60,7 @@ All commands from the repository root unless stated. Never print or commit the v
 | Frontend tests | `cd frontend && npm test` | vitest + Testing Library, jsdom |
 | Frontend type check | `cd frontend && npx tsc --noEmit` | there is no ESLint config: the type check is the lint |
 | Frontend build | `cd frontend && npm run build` | Next.js standalone output |
-| End-to-end (Playwright) | `cd frontend && npm run build && JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e` | starts a throwaway app (API :18000, web :13000, no network provider) on a database it **wipes** (use `janus_test`), seeds it through the importer and the sentinel recorder; 5 viewports (1440, 1280, 768, 390, 360); checks overflow, 24 px touch targets and axe WCAG 2.1 AA on every page; no `test.fail()` left |
+| End-to-end (Playwright) | `cd frontend && npm run build && JANUS_E2E_DATABASE_URL=... e2e/start-local.sh`, then `npm run e2e` | starts a throwaway app (API :18000, web :13000, no network provider) on a database it **wipes** (use `janus_test`), seeds it through the importer and the sentinel recorder; 5 viewports (1440, 1280, 768, 390, 360) x 2 themes x 2 languages: overflow, 24 px targets and axe WCAG 2.2 AA on every page; `--project` runs one viewport |
 | Compose check | `docker compose config -q` | only when `docker-compose.yml` changes |
 | Image + deploy | `make deploy` = `flock -n /var/lock/deploy-janus.lock docker compose up -d --build --wait` | migrations run at start in the `janus` container; see [docs/operations.md](docs/operations.md) |
 
@@ -105,15 +105,17 @@ Follow `deploy-policy` "Deploy" from a clean checkout of `main`.
 - Jobs are `*_once(session_factory, ...)` functions, committed by the job, easy to call from tests with fakes.
 - Comments explain *why* (a rule, a provider quirk), not what the next line does. Keep the existing density.
 
-### Frontend (Next.js 16 App Router, React 19, Tailwind 4, better-auth)
+### Frontend (Next.js 16 App Router, React 19, plain CSS, better-auth)
 
 - Next.js 16 differs from older versions: read the relevant guide in `frontend/node_modules/next/dist/docs/` before
   using an API you are not sure about (middleware is `proxy.ts`, route params are promises).
 - Pages under `app/(app)/` are client components that load data with `lib/use-resource.ts` and write with
   `lib/api.ts` (`api.get/post/put/patch/del`); every successful write fires `janus:changed` so open resources reload.
-- Use the primitives in `components/ui.tsx` (`Button`, `Card`, `Field`, `Notice`, `Chip`, ...) and the theme tokens
-  of `app/globals.css` (`text-muted`, `bg-card`, `border-line`, `text-bad`, ...); no new colours inline except group
-  colours.
+- Every page has a desktop and a phone component over the same hooks (`usePhone()`); a new function goes in both.
+- Use the parts in `components/kit/` (`Btn`, `TextField`, `Card`, `Sheet`, `useDialogs`, ...) and the tokens of
+  `styles/tokens.css`; no new colours except group colours (`colorProps`). A button that changes data has `write`.
+- No `style={{…}}`: the CSP refuses `style` attributes. Use a class, or `vars({...})` for a run-time value.
+- Icons are drawn in `components/icons.tsx`; no icon library, no CDN.
 - Gate optional UI on `useFeatures()` (`hasCapability`, `lanOnlyAllowed`, `features.guests`, `features.notify`),
   never on provider names or env variables.
 - Types of API payloads live in `lib/types.ts`; keep them in step with the backend models.
@@ -121,7 +123,11 @@ Follow `deploy-policy` "Deploy" from a clean checkout of `main`.
 
 ### Both
 
-- Documentation and UI text in English, plain and short.
+- Documentation, code and comments in English, plain and short.
+- UI text in English **and Italian**: a key in `frontend/lib/i18n/messages/<area>.ts` with both texts, read with
+  `t("area.name")`; plurals are a pair chosen by `n`. Never write visible text in a component:
+  `lib/i18n/messages.test.ts` fails. API sentences stay English; add new ones to `messages/backend.ts`. Email and
+  Gotify texts live in `backend/app/notify/texts.py`, also in both languages.
 - Examples, fixtures and tests use only documentation MACs `00:00:5E:00:53:xx` / `02:00:5E:00:53:xx` and
   documentation-friendly IPs; `tests/test_repo_hygiene.py` fails on anything else.
 - Tests never reach the network: use the fakes in `backend/tests/fakes.py` / `fakes_provider.py`, `respx`, or a
@@ -176,8 +182,8 @@ After:
 2. Model + migration if it stores data; domain function(s) with a `Session`; route in `app/api/<area>.py`, included
    in `main.py` with the protected dependencies.
 3. If it is optional, add an entry to `features.py::FEATURE_PROVIDERS` and gate the nav item in `lib/nav.ts` or the
-   settings card in `app/(app)/settings/sections/index.ts`.
-4. Page or component in `frontend/app/(app)/...`, types in `lib/types.ts`.
+   section in `components/settings/`.
+4. Page in `frontend/app/(app)/...`, its desktop and phone parts in `components/<page>/`, types in `lib/types.ts`.
 5. Tests on both sides; update the docs listed in the checklist.
 
 ### Add a network provider
@@ -195,10 +201,9 @@ feature section to `docs/features.md` like F9/F10.
    (`cd backend && python -m app.event_types > ../frontend/lib/event-types.generated.ts`), then
    `record_event(db, "<area>.<what>", mac, payload)` where it happens (no secrets in the payload).
 2. `EventSpec` in `backend/app/notify/catalog.py` (label, priority, `always`, `maintenance_muted`, default channels).
-3. A branch in `backend/app/notify/render.py` (title, body, link) with a test in `tests/test_notify_render.py`.
+3. A branch in `backend/app/notify/render.py` (title, body, link; both languages in `texts.py`) with a test in `tests/test_notify_render.py`.
 4. A new migration seeding its two `notification_rules` rows (email, gotify) with the catalogue defaults.
-5. A sentence in `frontend/lib/events.ts` (`describeEvent`), optionally a hint in
-   `app/(app)/notifications/rules-table.tsx`.
+5. A name and a sentence in `frontend/lib/i18n/messages/events.ts`, used by `lib/events.ts` (`describeEvent`).
 6. Update the defaults table in `docs/operations.md#notifications` and F16/F17 in `docs/features.md`.
 
 ### Update Python dependencies
@@ -217,9 +222,9 @@ current one); `.github/dependabot.yml` proposes updates for pip, npm, Docker and
 
 - Network-related: a field in `netconfig.NetConfig` with its validation in `validate`, the env default in
   `config.py`, `NetworkPatch` in `api/settings.py`, `NetworkField`/`AppSettings` in `lib/types.ts`, the input in
-  `app/(app)/settings/page.tsx` (`NET_LAYOUT`); add it to `RESTART_FIELDS` if the sentinel binds it at start-up.
+  `components/settings/network.tsx`; add it to `RESTART_FIELDS` if the sentinel binds it at start-up.
 - A group of options with env defaults (like a channel): an `OverlayStore` with `StoreField`s (validators,
-  `secret=True` for secrets), routes `GET/PUT`, a settings card with `SecretInput` for secrets.
+  `secret=True` for secrets), routes `GET/PUT`, a settings card with `SecretField` for secrets.
 - Document it in [docs/configuration.md](docs/configuration.md) (variable and Settings sections).
 
 ## Git

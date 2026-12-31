@@ -2,21 +2,23 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-import { CHANGED_EVENT, api, errorText } from "@/lib/api";
+import { CHANGED_EVENT, api, errorText, isOffline } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 // `initial` is data the server already read for the first paint; it is refreshed right after mounting.
 export function useResource<T>(path: string | null, options: { refreshMs?: number; initial?: T } = {}) {
   const [data, setData] = useState<T | undefined>(options.initial);
-  const [error, setError] = useState<string>();
+  const [failure, setFailure] = useState<unknown>();
+  const t = useT();
   const [loading, setLoading] = useState(Boolean(path) && options.initial === undefined);
 
   const reload = useCallback(async () => {
     if (!path) return;
     try {
       setData(await api.get<T>(path));
-      setError(undefined);
+      setFailure(undefined);
     } catch (err) {
-      setError(errorText(err));
+      setFailure(err);
     } finally {
       setLoading(false);
     }
@@ -40,5 +42,5 @@ export function useResource<T>(path: string | null, options: { refreshMs?: numbe
     };
   }, [reload, options.refreshMs]);
 
-  return { data, error, loading, reload, setData };
+  return { data, error: failure === undefined ? undefined : errorText(failure, t), offline: isOffline(failure), loading, reload, setData };
 }

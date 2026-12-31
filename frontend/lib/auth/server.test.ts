@@ -95,7 +95,7 @@ describe("getAuth", () => {
     const { offeredProviders } = await import("@/lib/auth/server");
     const pending = offeredProviders();
     await vi.advanceTimersByTimeAsync(3_000);
-    expect(await pending).toEqual([{ id: "good", name: "good" }]);
+    expect(await pending).toEqual({ providers: [{ id: "good", name: "good" }], unreachable: ["hanging"] });
   });
 
   it("disables implicit account linking", async () => {

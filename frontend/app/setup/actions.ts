@@ -3,12 +3,12 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
+import { MIN_PASSWORD, USERNAME_RE } from "@/app/setup/rules";
 import { getAuth, getHasUsers } from "@/lib/auth/server";
 
-export type SetupState = { error: string | null };
+/** Which field is wrong, or that the server failed: the form has the words. */
+export type SetupState = { error: "username" | "password" | "confirm" | "server" | null };
 
-const MIN_PASSWORD = 12;
-const USERNAME_RE = /^[a-z0-9_.]{3,30}$/;
 
 export async function createFirstAdmin(_prev: SetupState, formData: FormData): Promise<SetupState> {
   if (await getHasUsers()) redirect("/login");
@@ -16,9 +16,9 @@ export async function createFirstAdmin(_prev: SetupState, formData: FormData): P
   const username = String(formData.get("username") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");
-  if (!USERNAME_RE.test(username)) return { error: "Username must be 3-30 characters: letters, digits, underscore or dot." };
-  if (password.length < MIN_PASSWORD) return { error: `Password must be at least ${MIN_PASSWORD} characters.` };
-  if (password !== confirm) return { error: "The passwords do not match." };
+  if (!USERNAME_RE.test(username)) return { error: "username" };
+  if (password.length < MIN_PASSWORD) return { error: "password" };
+  if (password !== confirm) return { error: "confirm" };
 
   const auth = await getAuth();
   try {
@@ -35,7 +35,7 @@ export async function createFirstAdmin(_prev: SetupState, formData: FormData): P
   } catch (e) {
     // Never hand better-auth or database internals to an unauthenticated visitor; the log keeps the detail.
     console.error("setup: creating the first admin failed", e);
-    return { error: "Could not create the administrator. Check the server log and try again." };
+    return { error: "server" };
   }
   redirect("/");
 }

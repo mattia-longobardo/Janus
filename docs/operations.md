@@ -118,3 +118,19 @@ Frontend:
     cd frontend && npm ci && npm test
 
 `backend/tests/test_repo_hygiene.py` fails if a real MAC address is about to be committed: use the documentation ranges `00:00:5E:00:53:xx` / `02:00:5E:00:53:xx` in examples and fixtures.
+
+## Upgrading to the redesign release (access hours, English and Italian)
+
+- Migration `0011` adds `groups.access_hours`. Nothing changes on the network until an admin sets a schedule.
+- **Rollback.** With no schedule set, `alembic downgrade 0010` and the previous image are enough. With schedules: in Janus
+  remove them from every group and from the guests, wait for the sync after it (Pi-hole page or `janus` logs), then
+  downgrade. A previous version cannot read a guest line tagged LAN-only, and nobody would give those devices the
+  Internet back. The `hours.*` rules and events that remain are ignored.
+- **Lease time.** A schedule applies when a device renews its lease, after half of it: up to 12 h with a 24 h lease,
+  30 min with 1 h. Janus never changes the lease; shorten it in Pi-hole (`dhcp.leaseTime`) if this matters.
+- The interface starts in English; the language of email and Gotify is in Settings → General.
+
+### Frame rate of the network board on a phone
+
+A headless browser has no real GPU, so measure on the phone: open `/map?view=board&fps`, drag the board for 5 seconds and
+read the number in the corner. The target is 50 or more.

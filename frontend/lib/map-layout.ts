@@ -69,6 +69,11 @@ export function topology(devices: Device[], groups: Group[], gatewayIp: string, 
   const depth = new Map<string, number>();
   const treeLinks = new Set<number>();
   for (const d of devices) role.set(d.id, baseRole(d, groups, gatewayIp));
+  // What feeds another device is network gear, whatever its group, unless it is on Wi-Fi itself.
+  const onWifi = new Set(links.filter((l) => l.kind === "wifi").flatMap((l) => (role.get(l.target_id) === "member" ? [l.target_id] : [l.source_id])));
+  for (const link of links) {
+    if (!onWifi.has(link.source_id) && role.get(link.source_id) === "member" && role.get(link.target_id) === "member" && devices.some((d) => d.id === link.source_id && d.access !== "pending")) role.set(link.source_id, "infra");
+  }
   const pending = new Set(devices.filter((d) => d.access === "pending").map((d) => d.id));
   const wired = new Map<string, { other: string; id: number }[]>();
   for (const link of links) {
@@ -83,27 +88,31 @@ export function topology(devices: Device[], groups: Group[], gatewayIp: string, 
     parent.set(gateway.id, null);
     queue.push(gateway.id);
   }
-  for (const d of devices.filter((x) => role.get(x.id) === "infra")) {
+  // Wired links are walked from the gateway. Network gear they do not reach is assumed to hang from the gateway, first
+  // the devices that nothing feeds (the target of a link is the device, its source the uplink).
+  const fed = new Set(links.filter((l) => l.kind === "wired").map((l) => l.target_id));
+  const infra = devices.filter((d) => role.get(d.id) === "infra").sort((a, b) => Number(fed.has(a.id)) - Number(fed.has(b.id)));
+  const walk = () => {
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      const level = depth.get(current) ?? 0;
+      for (const { other, id } of wired.get(current) ?? []) {
+        if (pending.has(other) || role.get(other) === "gateway" || depth.has(other) || level + 1 > MAX_DEPTH) continue;
+        depth.set(other, level + 1);
+        parent.set(other, current);
+        role.set(other, "infra");
+        treeLinks.add(id);
+        queue.push(other);
+      }
+    }
+  };
+  walk();
+  for (const d of infra) {
+    if (depth.has(d.id)) continue;
     depth.set(d.id, 1);
     parent.set(d.id, gateway?.id ?? null);
     queue.push(d.id);
-  }
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    const level = depth.get(current) ?? 0;
-    for (const { other, id } of wired.get(current) ?? []) {
-      if (pending.has(other) || role.get(other) === "gateway") continue;
-      if (depth.has(other)) {
-        if (parent.get(other) === current) treeLinks.add(id);
-        continue;
-      }
-      if (level + 1 > MAX_DEPTH) continue;
-      depth.set(other, level + 1);
-      parent.set(other, current);
-      role.set(other, "infra");
-      treeLinks.add(id);
-      queue.push(other);
-    }
+    walk();
   }
   return { role, parent, depth, treeLinks };
 }
@@ -245,7 +254,11 @@ export function wires(
   if (gp) solid.push([centerX(modem), modem.y + TIER_H, centerX(gp), gp.y]);
 
   const children = new Map<string, Point[]>();
+  // Fed by Wi-Fi: its own link shows it, a cable from the gateway would be wrong.
+  const wireless = new Set(links.filter((l) => l.kind === "wifi" && topo.depth.has(l.source_id)).map((l) => l.target_id));
+  const cabled = new Set(links.filter((l) => topo.treeLinks.has(l.id)).flatMap((l) => [l.source_id, l.target_id]));
   for (const d of infra) {
+    if (wireless.has(d.id) && !cabled.has(d.id)) continue;
     const parentId = topo.parent.get(d.id);
     const key = parentId && positions[parentId] ? parentId : "hub";
     children.set(key, [...(children.get(key) ?? []), positions[d.id]]);

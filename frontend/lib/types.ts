@@ -2,6 +2,33 @@ import type { JsonSchema } from "@/providers/types";
 
 export type Access = "authorized" | "lan_only" | "pending" | "blocked" | "guest";
 
+/** `message` is the English sentence; `params` is what it is made of, for the translated one (lib/issues.ts). */
+export interface Issue {
+  kind: string;
+  severity: "critical" | "warning";
+  message: string;
+  params?: Record<string, string>;
+}
+
+/** One slot of access hours: days with 0 = Monday, "HH:MM"; `to` before `from` ends the day after. */
+export interface Slot {
+  days: number[];
+  from: string;
+  to: string;
+}
+/** null: always on. */
+export type Schedule = Slot[] | null;
+
+/** What the access hours do now to a device, a group or the guests (backend HoursView). */
+export interface Hours {
+  state: "on" | "out" | "applying" | "unsupported" | "dry_run";
+  in_hours: boolean;
+  changes_at: string | null;
+  applies_by: string | null;
+  /** The suspension is on the DHCP provider now: in dry-run it stays there until Janus writes again. */
+  written: boolean;
+}
+
 export interface Device {
   id: string;
   mac: string | null;
@@ -18,8 +45,9 @@ export interface Device {
   first_seen: string | null;
   last_seen: string | null;
   last_scan_at: string | null;
-  issues: { kind: string; severity: "critical" | "warning"; message: string }[];
+  issues: Issue[];
   health: "ok" | "warning" | "critical";
+  hours?: Hours | null;
 }
 
 export interface Group {
@@ -34,6 +62,8 @@ export interface Group {
   device_count: number;
   scan_enabled: boolean;
   scan_interval_hours: number;
+  access_hours?: Schedule;
+  hours?: Hours | null;
 }
 
 export interface EventItem {
@@ -135,6 +165,8 @@ export type NetworkField =
 export interface AppSettings {
   timezone: string;
   time_format: "24h" | "12h";
+  /** Language of email and Gotify messages; the web app's own language is per browser. */
+  language?: "en" | "it";
   sync_mode: "dry-run" | "apply";
   network: {
     subnet: string;
@@ -195,6 +227,15 @@ export interface Features {
   notify?: { email: boolean; gotify: boolean };
   providers?: ProvidersFeature;
   guests?: { enabled: boolean; pool: boolean; pool_error?: string | null; color?: string; icon?: string };
+  hours?: HoursFeature;
+}
+
+/** Can the DHCP provider apply access hours; `lease_s` is null when unknown. */
+export interface HoursFeature {
+  groups: boolean;
+  guests: boolean;
+  lease_s: number | null;
+  dry_run: boolean;
 }
 
 export type ProviderRole = "dhcp" | "dns";
@@ -267,7 +308,7 @@ export type ExpiryInput =
   | Record<string, never>;
 export type GuestRules = { auto_remove_hours: number | null; inactive_remove_hours: number | null };
 // GET/PUT /guests/settings: the removal rules plus the guests' look.
-export type GuestSettings = GuestRules & { color: string; icon: string };
+export type GuestSettings = GuestRules & { color: string; icon: string; access_hours?: Schedule; hours?: Hours | null };
 
 /** GET /api/counts: the sidebar counters. */
 export interface Counts {

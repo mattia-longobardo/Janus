@@ -27,16 +27,15 @@ test.describe("read-only user (SEC-01)", () => {
     }
   });
 
-  test("sees the read-only notice and a readable error when a change is refused", async ({ page }) => {
-    await page.goto("/pending");
+  test("sees the read-only notice, and the buttons that change data are disabled", async ({ page }) => {
+    for (const path of ["/pending", "/groups", "/guests", "/settings"]) {
+      await page.goto(path);
+      await settle(page);
+      await expect(page.getByText(/Read-only account/).first(), path).toBeVisible();
+    }
+    await page.goto("/guests");
     await settle(page);
-    await expect(page.getByText(/Read-only account/).first()).toBeVisible();
-    const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Approve and assign IP" }) }).first();
-    await form.getByRole("textbox").first().fill("Viewer attempt");
-    await form.getByRole("combobox").selectOption({ label: "Smart home" });
-    await form.getByRole("button", { name: "Next free" }).click();
-    await form.getByRole("button", { name: "Approve and assign IP" }).click();
-    await expect(form.getByText(/read-only/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Add( guest)?$/ }).first()).toBeDisabled();
   });
 });
 
@@ -64,7 +63,7 @@ test.describe("sign-in rate limit per client (SEC-03)", () => {
 });
 
 test.describe("Content-Security-Policy (SEC-09)", () => {
-  const PAGES = ["/", "/map", "/devices", "/pending", "/guests", "/ip-plan", "/groups", "/events", "/settings"];
+  const PAGES = ["/", "/map", "/devices", "/pending", "/guests", "/ip-plan", "/groups", "/events", "/notifications", "/more", "/settings"];
 
   async function watchCsp(page: import("@playwright/test").Page) {
     const violations: string[] = [];
@@ -86,6 +85,7 @@ test.describe("Content-Security-Policy (SEC-09)", () => {
       expect(csp, path).toMatch(/script-src 'self' 'nonce-[A-Za-z0-9+/=]+' 'strict-dynamic'/);
       expect(csp).toContain("frame-ancestors 'none'");
       expect(csp).not.toContain("unsafe-eval");
+      expect(csp).not.toContain("unsafe-inline");
       nonces.add(/'nonce-([^']+)'/.exec(csp)![1]);
       await settle(page);
     }
@@ -108,6 +108,7 @@ test.describe("Content-Security-Policy (SEC-09)", () => {
   });
 
   test("the map PNG export works under the policy", async ({ page }) => {
+    test.skip(page.viewportSize()!.width < 768, "a phone gets the map as a tree");
     const violations = await watchCsp(page);
     await page.goto("/map");
     await settle(page);

@@ -1,0 +1,44 @@
+/* Groups, access hours and IP plan: what was an inline style in the design. */
+.gnotes { display: grid; gap: 10px; margin-bottom: 12px; } .m .gnotes { margin: 14px var(--pad) 0; }
+.swatches .cust.is-on input[type="color"] { border: 2px solid var(--ink); }
+.swatches button { position: relative; }
+.sform { display: grid; gap: 14px; }
+.hpage { display: grid; gap: 12px; margin: 14px var(--pad) 0; } .hpage p { margin: 0; }
+.lines { display: grid; white-space: normal; }
+.row:disabled { cursor: default; } .row:disabled .chev { visibility: hidden; }
+.hcell { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 0; white-space: normal; }
+[data-layout="desktop"] .btn--row { --h: 32px; }
+[data-layout="desktop"] .layout2--one { grid-template-columns: minmax(0, 1fr); }
+[data-layout="desktop"] .layout2--ed { grid-template-columns: minmax(0, 1fr) 392px; }
+@media (max-width: 1279px) { [data-layout="desktop"] .layout2--ed { grid-template-columns: minmax(0, 1fr); } [data-layout="desktop"] .layout2--ed > .side { order: -1; } }
+.side .card__t:focus { outline: none; }
+.card__f2 .why { flex: 1 1 60%; }
+
+/* IP plan */
+.ipbar { flex-wrap: wrap; } .ipbar .input { min-height: 32px; font-size: var(--fs-13); } .ipbar .blkn { flex: 0 1 290px; }
+.ipfind { display: grid; gap: 2px; } .ipfind .input { width: 200px; padding: 0 10px; } .ipfind .err { font-size: var(--fs-12); }
+.card__t.ipbig { font-size: var(--fs-18); }
+[data-layout="desktop"] .use button { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; width: 100%; padding: 10px 16px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+[data-layout="desktop"] .use button:first-child { border-top: 0; }
+[data-layout="desktop"] .use button:hover, [data-layout="desktop"] .use button[aria-pressed="true"], [data-layout="desktop"] .use button[aria-current] { background: var(--surface-2); }
+[data-layout="desktop"] .use button:focus-visible { outline-offset: -3px; }
+.use .gbar { background: var(--gc, var(--line-strong)) !important; } .use .gbar.is-here { background: var(--ink) !important; }
+.use .names { grid-column: 2 / 4; font-size: var(--fs-12); }
+.sec > .blkn + .ipo, .sec > .blkn + .ipb { margin-top: 10px; }
+.mleg2 i.is-out { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); } .mleg2 i.is-down { background: var(--down); }
+.mleg2 i.is-res { width: 0; height: 0; border: 6px solid transparent; border-top-color: var(--ink); border-right-color: var(--ink); border-radius: 0; background: transparent; }
+.sheet__b .sec__f { margin: 0; }
+.card__f2 .ends { display: flex; gap: 8px; margin-left: auto; }
+.m .gnotes .note { margin: 0; }
+[data-layout="desktop"] .is-ed .dt th, [data-layout="desktop"] .is-ed .dt td { padding-inline: 8px; } [data-layout="desktop"] .is-ed .dt tr > :first-child { padding-left: 12px; } [data-layout="desktop"] .is-ed .dt tr > :last-child { padding-right: 12px; }
+:is(.m, [data-layout="desktop"]) .cfm .cfm__b > p, .cfm .cfm__b > p { padding: 0; } .m .cfm .cfm__b .note, .cfm .cfm__b .note { margin: 0; padding: 10px 12px; }
+/* A tablet has no room for the last two rules: they stay in the editor, so Edit is in view. */
+@media (max-width: 1023px) { [data-layout="desktop"] .layout2--one .xh { display: none; } }
+.grow .row__m { white-space: normal; }
+.m .slot__t input[type="time"] { padding-inline: 8px; } .m .slot__t input::-webkit-calendar-picker-indicator { margin-inline-start: 0; }
+@media (max-width: 389px) { .m .slot__t input[type="time"] { padding-inline: 6px; letter-spacing: -0.02em; } .m .slot__t { gap: 6px; } }
+.ipdev { display: inline-block; min-height: 24px; line-height: 24px; min-width: 24px; }
+@media (max-width: 1023px) { [data-layout="desktop"] .layout2--one .dt :is(th, td) { padding-inline: 6px; } }
+/* When the table still scrolls, Edit stays at the right edge. */
+[data-layout="desktop"] .layout2--one .dt tr:not(.gh) > :last-child:not([colspan]) { position: sticky; right: 0; background: var(--surface); }
+.dt td.wrap { white-space: normal; }

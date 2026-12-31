@@ -11,10 +11,8 @@ export function useNow(intervalMs = 1000): number {
   return now;
 }
 
-export function nextScanIn(lastSweepAt: string | null, intervalS: number, now: number): string | null {
+/** Seconds until the next ARP sweep (0: it is running), or null when it is not known. */
+export function nextScanIn(lastSweepAt: string | null, intervalS: number, now: number): number | null {
   if (!lastSweepAt || intervalS <= 0) return null;
-  const due = Date.parse(lastSweepAt) + intervalS * 1000;
-  const seconds = Math.round((due - now) / 1000);
-  if (seconds <= 0) return "scanning…";
-  return seconds < 90 ? `next in ${seconds} s` : `next in ${Math.round(seconds / 60)} min`;
+  return Math.max(0, Math.round((Date.parse(lastSweepAt) + intervalS * 1000 - now) / 1000));
 }
