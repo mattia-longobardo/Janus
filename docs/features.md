@@ -328,7 +328,8 @@ not own, never write a configuration that breaks the provider, and write nothing
   An addition that would duplicate the IP or MAC of a kept or unmanaged entry is refused into `failed`.
 - `apply_sync` removes first, then adds, one entry at a time. A 4xx from the provider (`ProviderError.rejected`)
   goes into `failed` and the sync continues; a transport error/5xx aborts. The progress is always recorded
-  (`sync.applied` with added/removed, `sync.failed` with failures, written MACs) even when it aborts. Then the
+  (`sync.applied` with added/removed, `sync.failed` with failures, written MACs) even when it aborts. `sync.failed` is
+  logged once per refused row, until a sync without it (`provider.<kind>.refused`). Then the
   provider's optional `after_sync(db)` hook runs (Pi-hole guest range).
 - Sync mode (`syncmode.py`): `dry-run` (default) or `apply`, stored in setting `sync.mode` (wins over
   `JANUS_SYNC_MODE`); every change logs `sync.mode` with `from`, `to`, `actor`.
@@ -354,7 +355,8 @@ not own, never write a configuration that breaks the provider, and write nothing
 `worker.py::reconcile_once`, `cli.py` (`sync`, `sync-mode`); Settings → Enforcement
 (`components/settings/enforcement.tsx`); sidebar provider pill.
 
-**Data.** Settings `sync.mode`, `dhcp.identity`, `provider.<kind>.written_macs`, `dhcp.down_since`; events
+**Data.** Settings `sync.mode`, `dhcp.identity`, `provider.<kind>.written_macs`, `provider.<kind>.refused`,
+`dhcp.down_since`; events
 `sync.applied`, `sync.failed`, `sync.mode`, `infra.down`/`infra.up`.
 
 **Tests.** `test_enforcement.py`, `test_api_sync.py`, `test_syncmode.py`, `test_worker.py` (reconcile_*, *identity*),
@@ -1219,9 +1221,11 @@ and the LAN stays.
 - Precedence: blocked, pending and LAN-only devices are not touched. Outside the hours an `authorized` device or a guest
   gets the LAN-only policy of the DHCP provider; the access saved in Janus does not change.
 - The worker compares the wanted state with what it wrote (`hours.applied`) and runs a sync when they differ, only in
-  `apply`. A device gets the change when it renews its lease, by default after half of it: with a 24 h lease up to
+  `apply`. A row that the provider refuses keeps its group (or the guests) unsettled: the job tries again every minute
+  and the group stays `applying`, while the devices already written show their real state. A device gets the change when it renews its lease, by default after half of it: with a 24 h lease up to
   12 h, with 1 h up to 30 min. Until then its state is `applying`, with the time by which it applies.
-- States (`HoursView`): `on`, `out`, `applying`, `unsupported` (the provider has no LAN-only policy, e.g. UniFi: the hours
+- States (`HoursView`): `on`, `out`, `applying` (also inside the hours, until the end of the suspension is written: paused
+  by a maintenance window, provider unreachable), `unsupported` (the provider has no LAN-only policy, e.g. UniFi: the hours
   are saved, the Internet stays on, new hours are refused with `409`), `dry_run` (worked out, not written).
 - One `hours.started` / `hours.ended` event per group or guests, never per device.
 
@@ -1235,7 +1239,7 @@ and the LAN stays.
 `hours.waiting`, events `hours.*`.
 
 **Tests.** `test_schedules.py` (over midnight, DST), `test_access_hours.py` (precedence, unsupported provider, dry-run,
-events), `providers/pihole/test_codec.py`, `test_migrations.py`; `backend/tests/spikes/pihole_access_hours/` proves the
+reopening not written yet, refused rows, events), `providers/pihole/test_codec.py`, `test_migrations.py`; `backend/tests/spikes/pihole_access_hours/` proves the
 LAN-only tags on a throwaway Pi-hole; frontend `lib/schedule.test.ts`.
 
 **Invariants.** Never use a provider's block in place of the suspension: it takes the LAN away too. An older Janus cannot

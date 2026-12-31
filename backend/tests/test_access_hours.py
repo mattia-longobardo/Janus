@@ -66,6 +66,10 @@ def _policies(db, now, policies=ALL):
     return {r.mac: r.policy for r in desired_reservations(db, policies, now)}
 
 
+def _policy_on(store, mac):
+    return next((e.reservation.policy for e in store.entries if e.mac == mac), None)
+
+
 def _events(db, *types):
     return list(db.scalars(select(Event).where(Event.type.in_(types)).order_by(Event.id)))
 
@@ -129,6 +133,98 @@ def test_nothing_is_written_while_maintenance_pauses_the_sync(world):
     assert hours_once(world.session, world.dhcp, OUT) is False and world.store.writes == []
     assert access_hours.HoursView(world.db, OUT, ALL, apply=True).group(world.group.id)["state"] == "applying"
     assert hours_once(world.session, world.dhcp, OUT + timedelta(minutes=20)) is True
+
+
+def _reopened(world, now):
+    view = access_hours.HoursView(world.db, now, ALL, apply=True)
+    return view.group(world.group.id)["state"], view.device(world.devices[Access.authorized])["state"]
+
+
+def test_a_reopening_paused_by_maintenance_is_applying_until_it_is_written(world):
+    hours_once(world.session, world.dhcp, OUT)
+    reopening = OUT + timedelta(hours=13)   # 08:01 in Rome, inside the window
+    world.db.add(MaintenanceWindow(name="router", start_time=time(7, 50), duration_min=30, days=127))
+    world.db.flush()
+    assert hours_once(world.session, world.dhcp, reopening) is False
+    assert _policy_on(world.store, MAC % 1) is Policy.LAN_ONLY
+    assert _reopened(world, reopening) == ("applying", "applying")
+    after = reopening + timedelta(minutes=30)
+    assert hours_once(world.session, world.dhcp, after) is True
+    assert _policy_on(world.store, MAC % 1) is Policy.FULL and _reopened(world, after) == ("on", "on")
+
+
+def test_a_reopening_on_an_unreachable_provider_is_applying_until_it_is_written(world):
+    hours_once(world.session, world.dhcp, OUT)
+    reopening = OUT + timedelta(hours=13)
+    world.store.fail = True
+    assert hours_once(world.session, world.dhcp, reopening) is True
+    assert _policy_on(world.store, MAC % 1) is Policy.LAN_ONLY
+    assert _reopened(world, reopening) == ("applying", "applying")
+    world.store.fail = False
+    hours_once(world.session, world.dhcp, reopening + timedelta(minutes=1))
+    assert _policy_on(world.store, MAC % 1) is Policy.FULL
+    assert _reopened(world, reopening + timedelta(minutes=1)) == ("on", "on")
+
+
+def _colleague(world):
+    device = Device(mac=MAC % 5, name="colleague", hostname="colleague", access=Access.authorized,
+                    static_ip="192.168.1.110", group=world.group)
+    world.db.add(device)
+    world.db.flush()
+    return device
+
+
+@pytest.mark.parametrize("start,then,policy,settled", [
+    (IN_HOURS, OUT, Policy.LAN_ONLY, "out"),
+    (OUT, OUT + timedelta(hours=13), Policy.FULL, "on"),
+])
+def test_a_refused_row_is_tried_again_within_a_minute(world, start, then, policy, settled):
+    refused, written = world.devices[Access.authorized], _colleague(world)
+    reconcile_once(world.session, world.dhcp, now=start)
+    world.store.reject = {refused.mac}
+    assert hours_once(world.session, world.dhcp, then) is True
+    assert _policy_on(world.store, refused.mac) is None and _policy_on(world.store, written.mac) is policy
+    view = access_hours.HoursView(world.db, then, ALL, apply=True)
+    assert view.group(world.group.id)["state"] == "applying" and view.device(refused)["state"] == "applying"
+    assert view.device(written)["state"] == settled   # its own row is right
+
+    world.store.reject = set()
+    later = then + timedelta(minutes=1)
+    assert hours_once(world.session, world.dhcp, later) is True
+    assert _policy_on(world.store, refused.mac) is policy
+    view = access_hours.HoursView(world.db, later, ALL, apply=True)
+    assert view.group(world.group.id)["state"] == view.device(refused)["state"] == settled
+    assert hours_once(world.session, world.dhcp, later + timedelta(minutes=1)) is False
+
+
+def test_a_row_accepted_at_a_later_try_still_waits_for_the_lease(world):
+    device = world.devices[Access.authorized]
+    reconcile_once(world.session, world.dhcp, now=IN_HOURS)
+    world.store.table = [Lease(device.mac, "192.168.1.100", OUT + timedelta(hours=22))]
+    world.store.reject = {device.mac}
+    hours_once(world.session, world.dhcp, OUT)
+    world.store.reject = set()
+    accepted = OUT + timedelta(minutes=1)
+    hours_once(world.session, world.dhcp, accepted)
+    found = access_hours.HoursView(world.db, accepted, ALL, apply=True).device(device)
+    assert (found["state"], found["applies_by"]) == ("applying", OUT + timedelta(hours=10))
+
+
+def test_a_permanent_refusal_is_reported_once_per_change(world):
+    refused = world.devices[Access.authorized]
+    _colleague(world)
+    reconcile_once(world.session, world.dhcp, now=IN_HOURS)
+    world.store.reject = {refused.mac}
+    reopening = OUT + timedelta(hours=13)
+    for start in (OUT, reopening):
+        for minute in range(10):
+            assert hours_once(world.session, world.dhcp, start + timedelta(minutes=minute)) is True
+    assert [e.payload["failed"][0].split(" failed")[0].rsplit(",", 1)[1] for e in _events(world.db, "sync.failed")] == [
+        "lan_only", "full"]
+    assert [e.type for e in _events(world.db, "hours.ended", "hours.started")] == ["hours.ended", "hours.started"]
+    # Hours that end again before the refusal is solved suspend the others as usual.
+    assert hours_once(world.session, world.dhcp, OUT + timedelta(days=1)) is True
+    assert _policy_on(world.store, MAC % 5) is Policy.LAN_ONLY
 
 
 def test_an_unreachable_provider_is_retried(world):

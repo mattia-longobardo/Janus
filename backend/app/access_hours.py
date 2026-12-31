@@ -19,7 +19,9 @@ from app.general import current_tz
 from app.models import Access, Device, Group, Setting
 from app.providers.base import Lease, Policy
 
-APPLIED_KEY = "hours.applied"   # scopes whose suspension is written on the DHCP provider
+# Scopes with a suspension on the DHCP provider. `refused`: MACs whose row the provider did not take in the last sync;
+# `open`: the hours started again and only those are missing. The scope is settled when `refused` is empty.
+APPLIED_KEY = "hours.applied"
 WAITING_KEY = "hours.waiting"   # MACs whose gateway policy changed and whose lease is older than the change
 GUESTS_SCOPE = "guests"
 CLOCK_SLACK = timedelta(seconds=5)
@@ -32,6 +34,15 @@ NO_GATEWAY = frozenset(SUSPENDED.values())
 
 def group_scope(group_id: int) -> str:
     return f"group:{group_id}"
+
+
+def scope_of(device: Device) -> str | None:
+    """The scope whose hours the device follows, if that scope has any."""
+    if device.access is Access.guest:
+        return GUESTS_SCOPE
+    if device.access is Access.authorized and device.group_id is not None:
+        return group_scope(device.group_id)
+    return None
 
 
 @dataclass(frozen=True)
@@ -71,23 +82,35 @@ def _store(db: Session, key: str, value: dict[str, Any]) -> None:
 
 
 def change_due(db: Session, policies: frozenset[Policy], now: datetime) -> bool:
-    return suspended_scopes(db, policies, now) != set(_stored(db, APPLIED_KEY))
+    applied = _stored(db, APPLIED_KEY)
+    return suspended_scopes(db, policies, now) != set(applied) or any(entry.get("refused") for entry in applied.values())
 
 
-def record_applied(db: Session, policies: frozenset[Policy], now: datetime, changed_macs: Iterable[str]) -> None:
-    """After a sync: one event per scope whose hours started or ended, and the MACs that still hold the old lease."""
+def record_applied(db: Session, policies: frozenset[Policy], now: datetime, changed_macs: Iterable[str],
+                   refused_macs: set[str]) -> None:
+    """After a sync: one event per scope whose hours started or ended, the scopes with a row the provider refused (the
+    job tries them again), and the MACs that still hold the old lease."""
     known, applied = scopes(db), _stored(db, APPLIED_KEY)
     suspended, tz = suspended_scopes(db, policies, now, known), current_tz(db)
-    if suspended != set(applied):
-        for key in sorted(suspended ^ set(applied)):
-            scope = known.get(key)
-            name = scope.name if scope is not None else applied[key].get("name")
-            until = schedules.state(scope.schedule, now, tz)[1] if scope is not None else None
-            record_event(db, "hours.ended" if key in suspended else "hours.started", None, {
-                "group": name, "guests": key == GUESTS_SCOPE, "until": until.isoformat() if until else None})
-        _store(db, APPLIED_KEY, {
-            key: applied.get(key) or {"since": now.isoformat(), "name": known[key].name} for key in sorted(suspended)})
-    changed = {mac: {"since": now.isoformat(), "until": None} for mac in changed_macs}
+    for key in sorted(suspended ^ {key for key, entry in applied.items() if not entry.get("open")}):
+        scope = known.get(key)
+        name = scope.name if scope is not None else applied[key].get("name")
+        until = schedules.state(scope.schedule, now, tz)[1] if scope is not None else None
+        record_event(db, "hours.ended" if key in suspended else "hours.started", None, {
+            "group": name, "guests": key == GUESTS_SCOPE, "until": until.isoformat() if until else None})
+    refused: dict[str, list[str]] = {}
+    if refused_macs:
+        for device in db.scalars(select(Device).where(Device.mac.in_(refused_macs)).order_by(Device.mac)):
+            refused.setdefault(scope_of(device) or "", []).append(device.mac)
+    wanted: dict[str, Any] = {}
+    for key in sorted(suspended | (applied.keys() & refused.keys())):
+        entry = applied.get(key) or {"since": now.isoformat(), "name": known[key].name}
+        wanted[key] = {**entry, "refused": refused.get(key, []), "open": key not in suspended}
+    if wanted != applied:
+        _store(db, APPLIED_KEY, wanted)
+    # A row accepted at a later try: its old one was removed by an earlier sync, but the device still holds that lease.
+    accepted = {mac for entry in applied.values() for mac in entry.get("refused", [])} - refused_macs
+    changed = {mac: {"since": now.isoformat(), "until": None} for mac in accepted.union(changed_macs)}
     if changed:
         _store(db, WAITING_KEY, _stored(db, WAITING_KEY) | changed)
 
@@ -138,18 +161,28 @@ class HoursView:
         self.applied = _stored(self.db, APPLIED_KEY)
         self.waiting = waiting(self.db)
 
-    def _state(self, key: str) -> dict[str, Any] | None:
+    def _settled(self, key: str, on: bool, mac: str | None) -> bool:
+        """The provider holds what the hours want now, for the device `mac` or for the whole scope."""
+        entry = self.applied.get(key)
+        if entry is None:
+            return on
+        refused = entry.get("refused", [])
+        return entry.get("open", False) == on and (mac not in refused if mac else not refused)
+
+    def _state(self, key: str, mac: str | None = None) -> dict[str, Any] | None:
         scope = self.scopes.get(key)
         if scope is None:
             return None
         on, changes_at = schedules.state(scope.schedule, self.now, self.tz)
-        kind: HoursKind = "on"
+        kind: HoursKind
         if SUSPENDED[scope.policy] not in self.policies:
             kind = "unsupported"
         elif not self.apply:
             kind = "dry_run"
-        elif not on:
-            kind = "out" if key in self.applied else "applying"
+        elif not self._settled(key, on, mac):
+            kind = "applying"
+        else:
+            kind = "on" if on else "out"
         return {"state": kind, "in_hours": on, "changes_at": changes_at, "applies_by": None,
                 "written": key in self.applied}
 
@@ -160,12 +193,8 @@ class HoursView:
         return self._state(GUESTS_SCOPE)
 
     def device(self, device: Device) -> dict[str, Any] | None:
-        if device.access is Access.guest:
-            found = self.guests()
-        elif device.access is Access.authorized and device.group_id is not None:
-            found = self.group(device.group_id)
-        else:
-            return None
+        key = scope_of(device)
+        found = self._state(key, device.mac) if key is not None else None
         pending = self.waiting.get(device.mac or "")
         if found is None or pending is None or found["state"] not in ("on", "out"):
             return found

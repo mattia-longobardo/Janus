@@ -20,6 +20,11 @@ class ReservationDiff:
     to_remove: list[CurrentEntry] = field(default_factory=list)
     unmanaged: list[CurrentEntry] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
+    refused: dict[str, str | None] = field(default_factory=dict)   # the rows behind `failed`, with their MAC
+
+    def refuse(self, row: str, mac: str | None, reason: str) -> None:
+        self.failed.append(f"{row}: {reason}")
+        self.refused[row] = mac
 
     @property
     def empty(self) -> bool:
@@ -70,6 +75,21 @@ def remember_written(db: Session, kind: str, macs: set[str]) -> None:
     db.merge(Setting(key=written_key(kind), value=sorted(macs)))
 
 
+def refused_key(kind: str) -> str:
+    return f"provider.{kind}.refused"
+
+
+def refused_rows(db: Session, kind: str) -> set[str]:
+    row = db.get(Setting, refused_key(kind))
+    return set(row.value) if row is not None and isinstance(row.value, list) else set()
+
+
+def remember_refused(db: Session, kind: str, rows: set[str]) -> None:
+    if rows != refused_rows(db, kind):
+        db.merge(Setting(key=refused_key(kind), value=sorted(rows)))
+        db.flush()
+
+
 def managed_macs(db: Session, kind: str, current: list[CurrentEntry]) -> set[str]:
     """MACs Janus manages on this provider: every device it knows plus every MAC it has ever written there, so
     the reservation of a deleted device is removed too. Before anything is recorded, entries in Janus' exact
@@ -112,7 +132,7 @@ def diff_reservations(
     for r in sorted(desired - present, key=_sort_key):
         clash = (taken_ips.get(r.ip) if r.ip else None) or taken_macs.get(r.mac)
         if clash is not None:
-            diff.failed.append(f"{label(r)}: would duplicate {clash}, skipped")
+            diff.refuse(label(r), r.mac, f"would duplicate {clash}, skipped")
             continue
         diff.to_add.append(r)
         if r.ip:

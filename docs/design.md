@@ -233,6 +233,7 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 | `dhcp.identity` | worker, mode switch to `apply` | box last reviewed for DHCP (kind + URL) |
 | `providers.config` | Settings → Network providers, migration 0008 | role → provider and config overrides |
 | `provider.<kind>.written_macs` | sync engine | MACs Janus wrote to that provider |
+| `provider.<kind>.refused` | sync engine | rows that provider refused in the last sync, already logged as `sync.failed` |
 | `provider.pihole.guest_range_error` | Pi-hole `after_sync` | last reported guest-range failure |
 | `network.config` | Settings → Network, Groups → Guests | network overrides (F20) |
 | `general.timezone`, `general.time_format`, `general.language` | Settings → General | display and schedule zone, 24h/12h, language of email and Gotify |

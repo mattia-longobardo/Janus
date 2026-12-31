@@ -225,6 +225,24 @@ def test_apply_sync_skips_rejected_entry_and_continues(db):
     assert written_macs(db, "fake") == {"00:00:5E:00:53:11"}
 
 
+def test_a_refusal_is_logged_once_until_it_is_solved(db):
+    device = _device(db, _group(db), "LAPTOP_A", "00:00:5E:00:53:10", "192.168.1.10")
+    store = FakeStore(reject={device.mac})
+
+    def refusals():
+        return len(list(db.scalars(select(Event).where(Event.type == "sync.failed"))))
+
+    for _ in range(3):
+        assert len(apply_sync(db, store, "fake", ALL).failed) == 1   # the caller still hears about it
+    assert refusals() == 1
+    store.reject = set()
+    assert apply_sync(db, store, "fake", ALL).failed == []
+    store.entries.clear()
+    store.reject = {device.mac}
+    apply_sync(db, store, "fake", ALL)
+    assert refusals() == 2
+
+
 def test_apply_sync_logs_partial_progress_before_transport_error(db):
     g = _group(db)
     _device(db, g, "LAPTOP_A", "00:00:5E:00:53:10", "192.168.1.13")
