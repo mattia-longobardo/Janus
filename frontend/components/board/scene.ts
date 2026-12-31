@@ -25,9 +25,12 @@ export interface BoardHandle {
   dispose: () => void;
 }
 
+/** The test context is given back at once: a browser keeps about 16 alive and waits for the garbage collector. */
 export function hasWebGL2(): boolean {
   try {
-    return Boolean(document.createElement("canvas").getContext("webgl2"));
+    const gl = document.createElement("canvas").getContext("webgl2");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return gl !== null;
   } catch {
     return false;
   }
@@ -264,6 +267,7 @@ export function createBoard(options: BoardOptions): BoardHandle {
       environment.dispose();
       sun.shadow.map?.dispose();
       renderer.dispose();
+      renderer.forceContextLoss();   // last: the canvas cannot draw again
     },
   };
 }

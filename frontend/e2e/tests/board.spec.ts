@@ -41,6 +41,26 @@ test("a still board draws nothing", async ({ page }, info) => {
   expect((await count()) - before).toBeLessThan(50);
 });
 
+test("a board gives its WebGL contexts back when it closes", async ({ page }, info) => {
+  await page.addInitScript(() => {
+    const made: WebGL2RenderingContext[] = [];
+    Object.assign(window, { made });
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      const gl = (real as (...a: unknown[]) => unknown).call(this, type, ...rest);
+      if (type === "webgl2" && gl && !made.includes(gl as WebGL2RenderingContext)) made.push(gl as WebGL2RenderingContext);
+      return gl;
+    } as typeof real;
+  });
+  await open(page, isMobile(info) ? board : overview);
+  await expect(page.locator(".stage.is-in")).toBeVisible();
+  const alive = () => page.evaluate(() => (window as unknown as { made: WebGL2RenderingContext[] }).made.filter((gl) => !gl.isContextLost()).length);
+  await expect.poll(alive).toBe(1);   // the board; the test context is already gone
+  await page.locator(`a[href="${isMobile(info) ? "/map" : "/devices"}"]`).filter({ visible: true }).first().click();
+  await expect(page.locator(".stage")).toHaveCount(0);
+  await expect.poll(alive).toBe(0);
+});
+
 test("choosing a group moves the camera, at once with reduced motion", async ({ page }, info) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, isMobile(info) ? board : overview);
