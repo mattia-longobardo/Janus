@@ -20,7 +20,7 @@ it("links known clients and flags the others", async () => {
   const link = await screen.findByRole("link", { name: "laptop-a" });
   expect(link.getAttribute("href")).toBe("/devices/d1");
   expect(screen.getAllByText("not in Janus")).toHaveLength(1);
-  expect(screen.getByText("Switch Office port 4")).toBeTruthy();
+  expect(screen.getByText("Switch Office · port 4")).toBeTruthy();
 });
 
 it("filters by the search text", async () => {
@@ -31,4 +31,14 @@ it("filters by the search text", async () => {
   await userEvent.type(screen.getByRole("searchbox", { name: "Search clients" }), "office");
   expect(screen.queryByRole("link", { name: "laptop-a" })).toBeNull();
   expect(screen.getByText("not in Janus")).toBeTruthy();
+});
+
+it("filters by cable and Wi-Fi", async () => {
+  mockClients();
+  render(<ClientsPage />);
+  await screen.findByRole("link", { name: "laptop-a" });
+  const { default: userEvent } = await import("@testing-library/user-event");
+  await userEvent.click(screen.getByRole("button", { name: "Wired" }));
+  expect(screen.queryByRole("link", { name: "laptop-a" })).toBeNull();
+  expect(screen.getByText("1 of 2")).toBeTruthy();
 });

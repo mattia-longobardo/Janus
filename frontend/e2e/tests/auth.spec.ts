@@ -15,9 +15,9 @@ test.describe("signed out", () => {
     const problems = watch(page, [/sign-in\/username/, /401/, /429/]);
     await page.goto("/login");
     await page.getByLabel("Username").fill(ADMIN.username);
-    await page.getByLabel("Password").fill("wrong-password-123");
+    await page.getByLabel("Password", { exact: true }).fill("wrong-password-123");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
-    await expect(page.locator("p[role=alert]")).toBeVisible();
+    await expect(page.locator("#content [role=alert]")).toBeVisible();
     await shot(page, info, "login_error");
     expect((await overflow(page)).overflowing).toBe(false);
     expect(problems).toEqual([]);
@@ -27,7 +27,7 @@ test.describe("signed out", () => {
     test.setTimeout(60_000);
     await page.goto("/login?callbackUrl=%2Fgroups");
     await page.getByLabel("Username").fill(ADMIN.username);
-    await page.getByLabel("Password").fill(ADMIN.password);
+    await page.getByLabel("Password", { exact: true }).fill(ADMIN.password);
     // better-auth rate-limits sign-in (3 per 10 s): retry after the window instead of failing.
     await expect(async () => {
       await page.getByRole("button", { name: "Sign in", exact: true }).click();

@@ -12,7 +12,7 @@ docker exec -it janus python -m app.cli <command>
 
 ## 0. The day before
 
-- Nothing changes on the network. Check the Janus **Settings → Access control → Cutover readiness** panel: everything except "Quarantine rules", "Backup" and "Write access" should already be green.
+- Nothing changes on the network. Check the Janus **Pi-hole · DHCP** panel: everything except "Quarantine rules", "Backup" and "Write access" should already be green.
 - Fix any device listed under "Approved devices" (missing MAC or static IP) or "Duplicates".
 - **Open DHCP in the server firewall.** Pi-hole runs with host networking, so the host's ufw filters its traffic. DNS (53) already works; DHCP requests arrive on UDP 67 and are dropped unless allowed. On the server:
 
@@ -72,7 +72,7 @@ Choose **off**, not **DHCP relay**. Relay is for a DHCP server on a different su
 - [ ] Reboot or reconnect the devices Janus marks in red: CAMERA_BEDROOM and RELE_COFFE_MACHINE should move to their reservations and turn green.
 - [ ] A device Janus does not know gets an address in `.240–.254` and no internet; it shows up in **Pending**.
 - [ ] Approving it from **Pending** gives it its reservation (the approval notice says `applied`).
-- [ ] Janus sidebar shows "Pi-hole DHCP · active".
+- [ ] Janus menu shows "Pi-hole DHCP · active".
 
 Devices keep their old router lease until they renew it (up to the QHora lease time). Rebooting them, or the router's Wi-Fi, speeds this up.
 

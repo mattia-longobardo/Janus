@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import schedules
 from app.events import record_event
 from app.models import Access, Device
 from app.net.mac import is_private_mac, normalize_mac
@@ -39,6 +40,13 @@ def _icon(value: Any) -> str:
     return value
 
 
+def _access_hours(value: Any) -> schedules.Schedule | None:
+    try:
+        return schedules.normalize(value)
+    except schedules.ScheduleError as exc:
+        raise SettingsError(str(exc)) from exc
+
+
 # None = rule off. auto counts from guest_since, inactive from last_seen (or guest_since if never seen).
 # color/icon style guests like a group; the defaults are the look guests always had.
 SETTINGS = OverlayStore("guests.settings", [
@@ -46,6 +54,7 @@ SETTINGS = OverlayStore("guests.settings", [
     StoreField("inactive_remove_hours", lambda: None, validate=_hours),
     StoreField("color", lambda: "#4FC3D9", validate=_color),
     StoreField("icon", lambda: "guest", validate=_icon),
+    StoreField("access_hours", lambda: None, validate=_access_hours),
 ])
 
 

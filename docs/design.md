@@ -124,7 +124,7 @@ flowchart TD
 3. The new role config is stored; a shared DNS role (`same_as`) that the new provider cannot serve is detached onto
    its own copy of the old config.
 4. Sync mode goes back to `dry-run`; the worker also records the new `dhcp.identity`.
-5. The admin reviews `GET /api/sync/plan` (Settings → Access control) and switches to `apply`.
+5. The admin reviews `GET /api/sync/plan` (Settings → Enforcement) and switches to `apply`.
 
 ### Notification pipeline
 
@@ -141,7 +141,7 @@ allowlist, same-origin, size, no `/api/internal`) → FastAPI on `127.0.0.1:8000
 
 ## Data model
 
-PostgreSQL schema `public` (Alembic, `backend/migrations/versions/0001`-`0009`) plus the better-auth schema `auth`
+PostgreSQL schema `public` (Alembic, `backend/migrations/versions/0001`-`0011`) plus the better-auth schema `auth`
 (users, sessions, accounts; created by `frontend/scripts/migrate-auth.mjs`).
 
 ```mermaid
@@ -233,15 +233,17 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 | `dhcp.identity` | worker, mode switch to `apply` | box last reviewed for DHCP (kind + URL) |
 | `providers.config` | Settings → Network providers, migration 0008 | role → provider and config overrides |
 | `provider.<kind>.written_macs` | sync engine | MACs Janus wrote to that provider |
+| `provider.<kind>.refused` | sync engine | rows that provider refused in the last sync, already logged as `sync.failed` |
 | `provider.pihole.guest_range_error` | Pi-hole `after_sync` | last reported guest-range failure |
 | `network.config` | Settings → Network, Groups → Guests | network overrides (F20) |
-| `general.timezone`, `general.time_format` | Settings → General | display and schedule zone, 24h/12h |
+| `general.timezone`, `general.time_format`, `general.language` | Settings → General | display and schedule zone, 24h/12h, language of email and Gotify |
 | `notify.settings`, `notify.priorities` | Notifications page | switches, quiet hours, recipient, priority overrides |
-| `notify.gotify`, `notify.email` | Settings → Integrations | channel overrides (secrets sealed) |
+| `notify.gotify`, `notify.email` | Settings → Email and Gotify | channel overrides (secrets sealed) |
 | `notify.cursor`, `notify.pending`, `notify.down_delivered` | dispatcher | outbox state |
 | `notify.delivery` | dispatcher | last delivery and last failure per channel (shown on `/notifications`) |
-| `auth.config` | Settings → Sign-in & users | OIDC providers (secrets sealed), allowlist |
-| `guests.settings` | Groups → Guests | removal rules, colour, icon |
+| `auth.config` | Settings → Sign-in and users | OIDC providers (secrets sealed), allowlist |
+| `guests.settings` | Groups → Guests | removal rules, colour, icon, access hours |
+| `hours.applied`, `hours.waiting` | access hours (F32) | what was written per group, devices that have not renewed yet |
 | `identity.cursor` | identity job | last sighting walked |
 | `map.layout_version` | map positions | layout generation of saved positions |
 | `gateway.mac` | sentinel | MAC registered as the gateway |
@@ -278,10 +280,10 @@ Dotted relations are by MAC, not foreign keys: sightings, facts, services and ev
 |---|---|---|
 | A router / DNS server | copy `backend/app/providers/_template/`, fill `SPEC`, implement the protocols of the declared capabilities, test with respx; optional pages in `frontend/providers/<kind>/` + one line in `registry.ts` | [providers/adding-a-provider.md](providers/adding-a-provider.md) |
 | A provider HTTP endpoint or CLI command | `SPEC.router` (mounted at `/api/providers/<kind>`) / `SPEC.cli` (`register(sub)`) | same guide, "Hooks" |
-| An optional area of the UI | one entry in `features.py::FEATURE_PROVIDERS`, gate the nav item (`lib/nav.ts`) or settings section (`sections/index.ts`) on it | F22 |
-| A notifiable event | `record_event(...)` where it happens, an `EventSpec` in `notify/catalog.py`, a branch in `notify/render.py`, a migration seeding its `notification_rules`, the type in `event_types.py` (+ regenerated `event-types.generated.ts`), a sentence in `frontend/lib/events.ts` | F16, F17 |
+| An optional area of the UI | one entry in `features.py::FEATURE_PROVIDERS`, gate the nav item (`lib/nav.ts`) or the settings section (`components/settings/`) on it | F22 |
+| A notifiable event | `record_event(...)` where it happens, an `EventSpec` in `notify/catalog.py`, a branch in `notify/render.py`, a migration seeding its `notification_rules`, the type in `event_types.py` (+ regenerated `event-types.generated.ts`), a name and a sentence in `frontend/lib/i18n/messages/events.ts` | F16, F17 |
 | An editable setting with env default | an `OverlayStore` (or a field in `netconfig.NetConfig` with validation), the env field in `config.py` and `docker-compose.yml` | F20, F21 |
-| A settings card | a component in `app/(app)/settings/sections/` + one line in `EXTRA_SECTIONS` | F22 |
+| A settings card | a component in `components/settings/` + one line in `components/settings/sections.ts` | F22 |
 | A periodic job | a `*_once(session_factory, ...)` function in `worker.py` and one entry in `jobs` (interval from `config.py`) | F26 |
 | A table or column | model in `models.py` + a new Alembic revision; `test_migrations.py` checks they match | [../AGENTS.md](../AGENTS.md#database-migrations) |
 | An access policy | `Policy` in `providers/base.py`, its mapping in `enforcement/reservations.py`, each provider's `policies`, UI gating like `lanOnlyAllowed` | F6, F7, F8 |
@@ -346,3 +348,12 @@ history and the existing docs.
     (any second user was an admin in practice, PERS-1090 SEC-01).
 17. **Local identification only.** Vendors from the offline IEEE file, identity from passive announcements, DNS
     from the provider's log: no device data leaves the LAN.
+18. **Access hours through the LAN-only policy, at the lease renewal.** Outside its hours a device gets the policy that
+    has no router option, so the LAN keeps working and nothing sits in the traffic path. *Rejected:* a block (takes the
+    LAN away too, also on UniFi) and ARP isolation. The cost is the delay of the lease renewal, which the UI states.
+19. **Two layouts instead of one responsive page.** A phone does other tasks (decide a request, look at one device) than
+    a desk (compare, edit many), so each page has two components over the same hooks. *Rejected:* narrowing the desktop
+    layout with CSS, and separate URLs.
+20. **Messages as typed keys, both languages on one line.** The type asks for both texts and a test finds the rest;
+    no library, no loading step. *Rejected:* translating the DOM (the design prototype did) and an i18n framework for two
+    languages.

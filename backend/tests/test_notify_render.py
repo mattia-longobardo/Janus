@@ -88,3 +88,27 @@ def test_guest_messages():
     assert (expired.title, expired.body, expired.priority) == ("Guest expired", "Guest Bo expired and was removed", 2)
     removed = _render("guest.removed", {"name": "Bo"})
     assert (removed.title, removed.body) == ("Guest removed", "Guest Bo removed")
+
+
+def test_access_hours_messages_and_italian():
+    payload = {"group": "Kids", "guests": False, "until": "2027-01-01T07:00:00+00:00"}
+    ended = _render("hours.ended", payload, mac=None)
+    assert (ended.title, ended.body) == ("Kids: access hours ended", "Internet is suspended, the LAN stays. Back 01/01 08:00.")
+    event = Event(type="hours.started", payload={"group": None, "guests": True, "until": None})
+    italian = render(event, None, base_url=BASE, tz=ROME, quarantine_active=False, language="it")
+    assert (italian.title, italian.body) == ("Ospiti: orario di accesso iniziato", "Internet è di nuovo attivo.")
+
+
+def test_both_languages_have_the_same_texts_and_every_port_risk():
+    from string import Formatter
+
+    from app.intel import nmap
+    from app.notify.texts import REASONS_IT, TEXTS
+
+    def fields(text):
+        return {name for _, name, _, _ in Formatter().parse(text) if name}
+
+    assert TEXTS["en"].keys() == TEXTS["it"].keys()
+    assert all(fields(TEXTS["en"][k]) == fields(TEXTS["it"][k]) for k in TEXTS["en"])
+    risks = {reason for _, reason in [*nmap.RISKY_NAMES.values(), *nmap.RISKY_PORTS.values()]}
+    assert risks == set(REASONS_IT)

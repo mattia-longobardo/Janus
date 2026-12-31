@@ -11,9 +11,9 @@ export default async function ProviderPage({ params }: { params: Promise<{ kind:
   if (slug && slug.length > 1) notFound();
   const page = slug ? pages.find((p) => p.slug === slug[0]) : pages[0];
   if (!page) notFound();
-  const { Component } = page;
+  const { Component, label } = page;
   return (
-    <ProviderPageGate href={`/integrations/${kind}/${page.slug}`}>
+    <ProviderPageGate href={`/integrations/${kind}/${page.slug}`} title={label} name={PROVIDER_UI[kind].name}>
       <Component />
     </ProviderPageGate>
   );

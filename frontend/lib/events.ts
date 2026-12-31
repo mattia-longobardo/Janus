@@ -1,102 +1,133 @@
-import { ACCESS_LABELS } from "@/lib/format";
-import type { Access, EventItem } from "@/lib/types";
+import type { Format } from "@/lib/format";
+import type { T } from "@/lib/i18n";
+import { isKey } from "@/lib/i18n/messages";
+import type { State } from "@/lib/status";
+import type { EventItem } from "@/lib/types";
 
-// The filter list is generated from backend/app/event_types.py (one source of truth, F16).
+// The filter list is generated from backend/app/event_types.py (one source of truth).
 export { EVENT_TYPES } from "@/lib/event-types.generated";
 
 // "pihole" and "pihole_dns" only appear in events recorded before providers became plugins.
 const SERVICES: Record<string, string> = { dhcp: "DHCP", dns: "DNS", pihole: "Pi-hole", pihole_dns: "Pi-hole DNS", sentinel: "Scanner" };
 
-function serviceName(p: Record<string, any>): string {
-  const name = SERVICES[p.service] ?? p.service;
-  return p.provider ? `${p.provider} ${name}` : name;
-}
+type Payload = Record<string, any>;
 
-// Old or partial payloads can miss a field: show a dash instead of "undefined" or "null".
-function s(strings: TemplateStringsArray, ...values: unknown[]): string {
-  return strings.reduce((out, part, i) => out + part + (i < values.length ? (values[i] ?? "—") : ""), "");
+function serviceName(p: Payload): string {
+  const name = SERVICES[p.service] ?? p.service ?? "—";
+  return p.provider ? `${p.provider} ${name}` : name;
 }
 
 const list = (value: unknown): string[] =>
   Array.isArray(value) ? value.map(String) : value && typeof value === "object" ? Object.keys(value) : [];
+const words = (value: unknown): string => list(value).join(", ") || "—";
+// Old or partial payloads can miss a field: a dash instead of "undefined" or "null".
+const dash = (value: unknown): string => (value === undefined || value === null || value === "" ? "—" : String(value));
+const portOf = (p: Payload): string => `${dash(p.port)}/${dash(p.proto)}${p.service ? ` (${p.service})` : ""}`;
+const party = (p: Payload): string => `${dash(p.name)} (${dash(p.mac)})`;
 
-export function describeEvent(event: Pick<EventItem, "type" | "payload">): string {
-  const p = (event.payload ?? {}) as Record<string, any>;
+/** The name of an event type (events.test.ts checks that every type has one). */
+export function eventTypeLabel(type: string, t: T): string {
+  const key = `events.type.${type}`;
+  return isKey(key) ? t(key) : type;
+}
+
+/** What happened, in one sentence. */
+export function describeEvent(event: Pick<EventItem, "type" | "payload">, t: T, format?: Pick<Format, "when">): string {
+  const p = (event.payload ?? {}) as Payload;
+  const name = dash(p.name);
   switch (event.type) {
-    case "device.new":
-      return s`New device ${p.hostname ? `${p.hostname} ` : ""}on ${p.ip ?? "no IP yet"}`;
-    case "device.approved":
-      return s`Approved ${p.name} → ${p.ip} (${ACCESS_LABELS[p.access as Access] ?? p.access})`;
+    case "device.new": {
+      const ip = p.ip ?? t("events.text.noIp");
+      return p.hostname ? t("events.text.new", { name: p.hostname, ip }) : t("events.text.newUnnamed", { ip });
+    }
+    case "device.approved": {
+      const key = `common.access.${p.access}`;
+      return t("events.text.approved", { name, ip: dash(p.ip), access: isKey(key) ? t(key) : dash(p.access) });
+    }
     case "device.blocked":
-      return s`Blocked ${p.name}`;
+      return t("events.text.blocked", { name });
     case "device.deleted":
-      return s`Deleted ${p.name}${p.ip ? ` (${p.ip})` : ""}`;
+      return t("events.text.deleted", { name: p.ip ? `${name} (${p.ip})` : name });
     case "device.updated":
-      return s`Updated ${list(p.changes).join(", ") || "device"}`;
+      return t("events.text.updated", { what: list(p.changes).join(", ") || t("events.text.aDevice") });
     case "device.offline":
-      return s`${p.name} offline for more than ${p.hours} h`;
+      return t("events.text.offline", { name, hours: dash(p.hours) });
     case "device.ip_mismatch":
-      return s`${p.name} uses ${p.ip}, reserved ${p.expected}`;
+      return t("events.text.mismatch", { name, ip: dash(p.ip), expected: dash(p.expected) });
     case "device.private_mac":
-      return s`Private MAC looks like ${p.previous_name}`;
+      return t("events.text.privateMac", { name: dash(p.previous_name) });
     case "device.gateway":
-      return "Gateway registered";
+      return t("events.text.gateway");
     case "ip.conflict":
-      if (p.claimant && p.owner) {
-        return s`${p.claimant.name} (${p.claimant.mac}) tried to take ${p.ip}, ${p.reserved ? "assigned to" : "used by"} ${p.owner.name} (${p.owner.mac})`;
-      }
-      return s`IP conflict on ${p.ip}`;
+      return p.claimant && p.owner
+        ? t(p.reserved ? "events.text.conflictAssigned" : "events.text.conflictUsed", { claimant: party(p.claimant), ip: dash(p.ip), owner: party(p.owner) })
+        : t("events.text.conflict", { ip: dash(p.ip) });
     case "infra.down":
-      return s`${serviceName(p)} unreachable`;
+      return t("events.text.down", { name: serviceName(p) });
     case "infra.up":
-      return s`${serviceName(p)} reachable again`;
+      return t("events.text.up", { name: serviceName(p) });
     case "sync.applied":
-      return s`DHCP reservations: +${list(p.added).length} −${list(p.removed).length}`;
+      return t("events.text.synced", { added: list(p.added).length, removed: list(p.removed).length });
     case "sync.failed":
-      return s`The DHCP provider refused ${list(p.failed).length} reservation(s)`;
+      return t("events.text.refused", { n: list(p.failed).length });
     case "security.new_port":
-      return s`New open port ${p.port}/${p.proto}`;
+      return t("events.text.newPort", { port: `${dash(p.port)}/${dash(p.proto)}` });
     case "security.risky_service": {
       const ports: { port: number }[] = p.ports ?? (p.port ? [{ port: p.port }] : []);
-      return ports.length > 1
-        ? s`Risky services on ports ${ports.map((x) => x.port).join(", ")}`
-        : s`Risky service on port ${ports[0]?.port ?? "?"}`;
+      return t("events.text.risky", { n: Math.max(1, ports.length), ports: ports.map((x) => x.port).join(", ") || "—" });
     }
     case "security.risk_muted":
-      return s`Muted alerts for port ${p.port}/${p.proto}${p.service ? ` (${p.service})` : ""}`;
+      return t("events.text.muted", { port: portOf(p) });
     case "security.risk_unmuted":
-      return s`Alerts back on for port ${p.port}/${p.proto}${p.service ? ` (${p.service})` : ""}`;
+      return t("events.text.unmuted", { port: portOf(p) });
     case "scan.completed":
-      return s`Scan finished: ${p.open_ports} open port(s)`;
+      return t("events.text.scanned", { n: Number(p.open_ports ?? 0) });
     case "scan.failed":
-      return s`Scan failed: ${p.error}`;
+      return t("events.text.scanFailed", { error: dash(p.error) });
     case "maintenance.start":
-      return "Maintenance window started";
+      return t("events.text.maintenanceStart");
     case "maintenance.end":
-      return "Maintenance window ended";
+      return t("events.text.maintenanceEnd");
     case "notify.test":
-      return s`Test notification (${p.channel})`;
+      return t("events.text.test", { channel: dash(p.channel) });
     case "notify.failed":
-      return "Notification could not be delivered";
+      return t("events.text.notifyFailed");
     case "guest.added":
-      return s`Guest ${p.name} added`;
+      return t("events.text.guestAdded", { name });
     case "guest.expired":
-      return s`Guest ${p.name} expired`;
+      return t("events.text.guestExpired", { name });
     case "guest.removed":
-      return s`Guest ${p.name} removed`;
+      return t("events.text.guestRemoved", { name });
+    case "hours.started":
+    case "hours.ended": {
+      const group = p.guests ? t("common.guests") : dash(p.group);
+      const on = event.type === "hours.started";
+      return p.until && format
+        ? t(on ? "events.text.hoursOnUntil" : "events.text.hoursOffUntil", { group, until: format.when(p.until, Date.parse((event as EventItem).ts) || undefined) })
+        : t(on ? "events.text.hoursOn" : "events.text.hoursOff", { group });
+    }
     case "sync.mode":
-      return s`Enforcement switched to ${p.to}${p.actor ? ` (${p.actor})` : ""}`;
+      return `${t("events.text.mode", { mode: dash(p.to) })}${p.actor ? ` (${p.actor})` : ""}`;
     case "group.compacted":
-      return s`Closed the gaps of ${p.group}: ${list(p.moves).length} device(s) moved`;
+      return t("events.text.compacted", { group: dash(p.group), n: list(p.moves).length });
     case "settings.network":
-      return s`Network settings changed: ${list(p.changes).join(", ") || "—"}`;
+      return t("events.text.network", { what: words(p.changes) });
     case "settings.channels":
-      return s`Notification channels changed: ${list(p.changed).join(", ") || "—"}`;
+      return t("events.text.channels", { what: words(p.changed) });
     case "settings.providers":
-      return s`${(p.role ?? "").toUpperCase() || "Provider"} provider: ${p.kind_before ?? "none"} → ${p.kind_after ?? "none"}`;
+      return t("events.text.provider", { role: p.role ? String(p.role).toUpperCase() : "—", before: p.kind_before ?? "—", after: p.kind_after ?? "—" });
     case "import.csv":
-      return s`CSV import: ${p.devices_created ?? 0} created, ${p.devices_updated ?? 0} updated`;
+      return t("events.text.csv", { created: Number(p.devices_created ?? 0), updated: Number(p.devices_updated ?? 0) });
     default:
       return event.type;
   }
+}
+
+const DOWN = new Set(["ip.conflict", "infra.down", "security.risky_service", "sync.failed", "scan.failed", "notify.failed", "device.blocked"]);
+const WAIT = new Set(["device.new", "device.ip_mismatch", "device.private_mac", "security.new_port", "maintenance.start"]);
+const OK = new Set(["device.approved", "infra.up", "sync.applied", "scan.completed", "notify.test", "maintenance.end", "guest.added", "hours.started"]);
+
+/** Colour of the event's square. */
+export function eventState(type: string): State {
+  return DOWN.has(type) ? "down" : WAIT.has(type) ? "wait" : OK.has(type) ? "ok" : "off";
 }

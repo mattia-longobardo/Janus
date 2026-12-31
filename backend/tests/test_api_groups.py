@@ -23,7 +23,7 @@ def test_create_and_list_group(client):
     assert created.status_code == 201
     body = client.get("/api/groups").json()
     assert body == [{**PEOPLE, "id": created.json()["id"], "offline_alert_hours": None, "device_count": 0,
-                     "scan_enabled": False, "scan_interval_hours": 168}]
+                     "scan_enabled": False, "scan_interval_hours": 168, "access_hours": None, "hours": None}]
 
 
 def test_create_rejects_overlap_quarantine_duplicate_and_bad_access(client):

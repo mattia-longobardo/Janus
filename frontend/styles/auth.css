@@ -1,0 +1,20 @@
+/* ===== fase3b/auth.css ===== */
+/* Sign-in and first setup, one page for desktop and phone. Left: the mark as a gate the cable passes through; right: the form.
+   No network data and no 3D before sign-in. */
+.auth { --pad: 24px; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 520px); background: var(--surface-1); }
+.auth__art { position: relative; overflow: hidden; background: var(--scene-bg); }
+.auth__art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.auth__art .gate { fill: var(--island); } .auth__art .cut { fill: none; stroke: var(--scene-floor); stroke-width: 9; } .auth__art .live { fill: none; stroke: var(--cable-live); stroke-width: 4; stroke-linecap: round; } .auth__art .jack { fill: var(--cable-live); } .auth__art .jack--off { fill: var(--cable); }
+.auth__f { display: flex; flex-direction: column; min-width: 0; padding: 20px var(--pad) 28px; }
+.auth__top { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.auth__brand { display: inline-flex; align-items: center; gap: 10px; font-size: var(--fs-18); font-weight: 800; } .auth__brand svg { width: 26px; height: 26px; color: var(--link, var(--fiber)); }
+.auth main { width: 100%; max-width: 380px; margin: auto; padding: 24px 0; } .auth main:focus { outline: none; }
+.auth h1 { margin: 0; font-size: var(--fs-28); font-weight: 750; line-height: 1.15; letter-spacing: -.01em; } .auth .lead { margin: 8px 0 22px; color: var(--ink-2); font-size: var(--fs-16); }
+.auth form { display: grid; gap: 16px; } .auth .go { min-height: 48px; width: 100%; font-size: var(--fs-16); font-weight: 650; }
+.auth .or { display: flex; align-items: center; gap: 12px; margin: 22px 0 14px; color: var(--ink-2); font-size: var(--fs-14); } .auth .or::before, .auth .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.auth .idp { display: grid; gap: 10px; } .auth .idp .xb { min-height: 48px; width: 100%; font-size: var(--fs-16); } .auth .idp__off { display: grid; gap: 2px; padding: 10px 14px; border: 1px dashed var(--line-strong); border-radius: var(--r-control); font-size: var(--fs-14); color: var(--ink-2); } .auth .idp__off b { color: var(--ink); font-weight: 600; }
+.auth .banner { margin-bottom: 18px; } .auth .pwd { position: relative; display: block; } .auth .pwd .input { padding-right: 84px; } .auth .pwd button { position: absolute; right: 4px; top: 4px; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-control); background: transparent; color: var(--link, var(--fiber)); font: inherit; font-size: var(--fs-14); font-weight: 600; cursor: pointer; }
+.auth .ok-t { color: var(--ok-ink) !important; font-weight: 600 !important; }
+@media (max-width: 899px) { .auth { grid-template-columns: minmax(0, 1fr); } .auth__art { display: none; } .auth__f { padding-inline: 16px; } .auth main { margin: 0 auto auto; padding-top: min(8dvh, 64px); max-width: 420px; } }
+.auth .skip { position: fixed; z-index: 9; left: 14px; top: -60px; padding: 8px 12px; border-radius: var(--r-control); background: var(--ink); color: var(--surface-1); } .auth .skip:focus { top: 14px; }
+

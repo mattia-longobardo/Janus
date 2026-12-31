@@ -13,18 +13,19 @@ function Stateful({ onChange, value, ...props }: ConfigFormProps) {
 
 it("renders fields from the JSON schema and hides secret values", async () => {
   const onChange = vi.fn();
-  render(<GenericConfigForm onChange={onChange} secretFields={["password"]}
+  render(<GenericConfigForm onChange={onChange} secretFields={["password"]} savedSecrets={["password"]}
     value={{ url: "http://pi.hole", password: true, lease: "24h", verify_tls: false }}
     schema={{ properties: { url: { type: "string", title: "Url" }, password: { type: "string", title: "Password" },
                             lease: { type: "string", title: "Lease" }, verify_tls: { type: "boolean", title: "Verify Tls" } } }} />);
-  expect((screen.getByLabelText("Url") as HTMLInputElement).value).toBe("http://pi.hole");
+  expect((screen.getByDisplayValue("http://pi.hole") as HTMLInputElement).value).toBe("http://pi.hole");
   expect(screen.queryByDisplayValue("true")).toBeNull();
-  expect(screen.getByText("•••• set")).toBeTruthy();
-  await userEvent.click(screen.getByLabelText("Verify Tls"));
+  expect(document.querySelector("input[type=password]")).toBeNull();
+  expect(screen.getByRole("group", { name: "Password" }).textContent).toContain("set");
+  await userEvent.click(screen.getByRole("switch"));
   expect(onChange).toHaveBeenLastCalledWith({ verify_tls: true });
 });
 
-it("maps numbers, short enums and long enums to their own controls", async () => {
+it("maps numbers and enums to their own controls", async () => {
   const onChange = vi.fn();
   render(<Stateful onChange={onChange} secretFields={[]} value={{ port: 443 }}
     schema={{ properties: {
@@ -39,7 +40,7 @@ it("maps numbers, short enums and long enums to their own controls", async () =>
   expect(onChange).toHaveBeenLastCalledWith({ port: null });
   await userEvent.type(port, "8443");
   expect(onChange).toHaveBeenLastCalledWith({ port: 8443 });
-  await userEvent.click(screen.getByRole("button", { name: "b" }));
+  await userEvent.selectOptions(screen.getByLabelText("Mode"), "b");
   expect(onChange).toHaveBeenLastCalledWith({ mode: "b" });
   await userEvent.selectOptions(screen.getByLabelText("Site"), "s4");
   expect(onChange).toHaveBeenLastCalledWith({ site: "s4" });

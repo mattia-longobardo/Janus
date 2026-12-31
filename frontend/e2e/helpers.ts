@@ -36,7 +36,8 @@ export async function overflow(page: Page) {
 /**
  * Touch targets smaller than 24x24 CSS px (WCAG 2.2 2.5.8 minimum) among visible interactive elements.
  * A control inside a <label> is measured by its label, the area that activates it. Visually hidden elements
- * (`sr-only`, such as the skip link before it gets focus) are not targets.
+ * (`sr-only`, such as the skip link before it gets focus) are not targets. A link inside a sentence is exempt, as in
+ * the success criterion.
  */
 export async function smallTargets(page: Page) {
   return page.evaluate(() => {
@@ -47,6 +48,8 @@ export async function smallTargets(page: Page) {
       const label = el.matches("input,select,textarea") ? el.closest("label") : null;
       const r = (label ?? el).getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
+      const sentence = el.matches("a") && style.display === "inline" && (el.parentElement?.textContent ?? "").trim() !== (el.textContent ?? "").trim();
+      if (sentence) continue;
       if (r.width < 24 || r.height < 24) out.push(`${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.textContent ?? "").trim().slice(0, 30)}" ${Math.round(r.width)}x${Math.round(r.height)}`);
     }
     return out;
@@ -61,5 +64,6 @@ export const isMobile = (info: TestInfo) => info.project.name.startsWith("mobile
 
 export async function settle(page: Page) {
   await page.waitForLoadState("networkidle");
-  await expect(page.locator("main").first()).toBeVisible();
+  // Attached, not visible: the content of the Overview is positioned, so its <main> has no height.
+  await expect(page.locator("main").first()).toBeAttached();
 }

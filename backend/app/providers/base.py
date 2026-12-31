@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
@@ -15,6 +16,7 @@ class Role(StrEnum):
 
 class Capability(StrEnum):
     RESERVATIONS = "reservations"          # per-MAC reservations with an access policy
+    LEASE_TABLE = "lease_table"            # current leases with their expiry
     FORCE_RENEW = "force_renew"            # make a device ask for a new lease now
     QUARANTINE = "quarantine"              # unknown devices land in a pool without a gateway
     DHCP_SERVER = "dhcp_server"            # the provider can take over DHCP (cutover/preflight/backup)
@@ -27,6 +29,7 @@ class Policy(StrEnum):
     FULL = "full"
     LAN_ONLY = "lan_only"
     GUEST = "guest"
+    GUEST_LAN_ONLY = "guest_lan_only"      # a guest outside the access hours
     BLOCKED = "blocked"
 
 
@@ -46,6 +49,13 @@ class CurrentEntry:
     ip: str | None
     reservation: Reservation | None  # None: not a reservation Janus can read (unmanaged)
     canonical: bool = True           # False: Janus' entry in an outdated format; rewrite it
+
+
+@dataclass(frozen=True)
+class Lease:
+    mac: str                     # normalized
+    ip: str
+    expires: datetime | None     # None: never
 
 
 @dataclass(frozen=True)
@@ -87,6 +97,12 @@ class LeaseControl(Protocol):
 
 
 @runtime_checkable
+class LeaseTable(Protocol):
+    def leases(self) -> list[Lease]: ...
+    def lease_seconds(self) -> int | None: ...   # length of the leases Janus' reservations get; None: infinite
+
+
+@runtime_checkable
 class DnsQueryLog(Protocol):
     def query_log(self, client_ip: str, since: int, until: int, limit: int = 5000) -> tuple[list[DnsQuery], int]: ...
 
@@ -109,6 +125,7 @@ class HealthCheck(Protocol):
 # Which role a capability belongs to: a provider that holds only the DNS role never exposes DHCP capabilities.
 CAPABILITY_ROLE: dict[Capability, Role] = {
     Capability.RESERVATIONS: Role.DHCP,
+    Capability.LEASE_TABLE: Role.DHCP,
     Capability.FORCE_RENEW: Role.DHCP,
     Capability.QUARANTINE: Role.DHCP,
     Capability.DHCP_SERVER: Role.DHCP,
@@ -120,6 +137,7 @@ CAPABILITY_ROLE: dict[Capability, Role] = {
 
 CAPABILITY_PROTOCOL: dict[Capability, type] = {
     Capability.RESERVATIONS: ReservationStore,
+    Capability.LEASE_TABLE: LeaseTable,
     Capability.FORCE_RENEW: LeaseControl,
     Capability.DHCP_SERVER: DhcpServerState,
     Capability.DNS_QUERY_LOG: DnsQueryLog,

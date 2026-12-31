@@ -31,6 +31,8 @@ export const EVENT_TYPES = [
   "settings.network",
   "settings.channels",
   "settings.providers",
+  "hours.started",
+  "hours.ended",
   "guest.added",
   "guest.expired",
   "guest.removed"

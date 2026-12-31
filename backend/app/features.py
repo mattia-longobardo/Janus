@@ -12,6 +12,7 @@ from app.providers import runtime
 from app.providers.base import Policy, Role
 from app.providers.config import load_role
 from app.providers.runtime import providers_feature
+from app.syncmode import load_sync_mode
 
 log = logging.getLogger(__name__)
 
@@ -33,11 +34,24 @@ def guests_feature(db: Session) -> dict[str, Any]:
     }
 
 
+def hours_feature(db: Session) -> dict[str, Any]:
+    """Can the DHCP provider apply access hours (to groups, to guests), and how long its leases are: a device takes
+    a change at its next renewal, up to half a lease later. `lease_s` is null when unknown or infinite."""
+    supported = runtime.policies(db)
+    return {
+        "groups": Policy.LAN_ONLY in supported,
+        "guests": Policy.GUEST_LAN_ONLY in supported,
+        "lease_s": runtime.lease_seconds(db),
+        "dry_run": load_sync_mode(db) != "apply",
+    }
+
+
 # One entry per optional area of the web app; the frontend hides what is off.
 FEATURE_PROVIDERS: dict[str, Callable[[Session], dict[str, Any]]] = {
     "notify": channel_ready,
     "providers": providers_feature,
     "guests": guests_feature,
+    "hours": hours_feature,
 }
 
 

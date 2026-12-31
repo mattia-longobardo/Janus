@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.conflicts import commit_or_409
-from app.api.groups import plan
+from app.api.groups import HoursOut, plan
 from app.db import get_db
 from app.events import record_event
 from app.export import devices_workbook
@@ -28,6 +28,7 @@ class IssueOut(BaseModel):
     kind: str
     severity: str
     message: str
+    params: dict[str, str] = {}
 
 
 class DeviceOut(BaseModel):
@@ -48,6 +49,7 @@ class DeviceOut(BaseModel):
     last_scan_at: datetime | None
     issues: list[IssueOut] = []
     health: str = "ok"
+    hours: HoursOut | None = None
 
     model_config = {"from_attributes": True}
 

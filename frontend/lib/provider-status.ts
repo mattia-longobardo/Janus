@@ -1,19 +1,24 @@
+import type { Key } from "@/lib/i18n/messages";
 import type { NavItem } from "@/lib/nav";
+import type { State } from "@/lib/status";
 import type { Features, ProviderRole } from "@/lib/types";
 import { PROVIDER_UI } from "@/providers/registry";
 
-export type ProviderPill = { tone: "bg-ok" | "bg-bad" | "bg-accent" | "bg-muted"; text: string };
+export type ProviderPill = { state: State; key: Key; name?: string };
 
 const ROLES: ProviderRole[] = ["dhcp", "dns"];
 
+/** One line about the network provider for the menu; the caller translates `key` with `name`. */
 export function providerPill(features: Features | null, syncMode: "dry-run" | "apply"): ProviderPill {
   const providers = features?.providers;
-  if (!providers) return { tone: "bg-muted", text: "Network provider" };
+  if (!providers) return { state: "off", key: "shell.provider.unknown" };
   const { dhcp, dns } = providers;
-  if (dns?.down_since) return { tone: "bg-bad", text: "DNS down" };
-  if (dhcp?.down_since) return { tone: "bg-bad", text: `${dhcp.label} unreachable` };
-  if (!dhcp) return { tone: "bg-muted", text: "No network provider" };
-  return syncMode === "apply" ? { tone: "bg-ok", text: `${dhcp.label} DHCP · active` } : { tone: "bg-accent", text: `${dhcp.label} · dry-run` };
+  if (dns?.down_since) return { state: "down", key: "shell.provider.dnsDown" };
+  if (dhcp?.down_since) return { state: "down", key: "shell.provider.down", name: dhcp.label };
+  if (!dhcp) return { state: "off", key: "shell.provider.none" };
+  return syncMode === "apply"
+    ? { state: "ok", key: "shell.provider.active", name: dhcp.label }
+    : { state: "wait", key: "shell.provider.dry", name: dhcp.label };
 }
 
 // Pages a provider adds to the menu, for the role it actually holds: a provider that only serves DNS next to another
@@ -29,7 +34,7 @@ export function providerNav(features: Features | null): NavItem[] {
       const href = `/integrations/${ref.kind}/${page.slug}`;
       if (seen.has(href)) continue;
       seen.add(href);
-      items.push({ href, label: page.label, icon: page.icon });
+      items.push({ href, label: page.label, icon: page.icon, section: "integrations" });
     }
   }
   return items;
@@ -44,13 +49,4 @@ export function hasCapability(features: Features | null, role: ProviderRole, cap
 export function lanOnlyAllowed(features: Features | null): boolean {
   const dhcp = features?.providers?.dhcp;
   return !dhcp || Boolean(dhcp.policies?.includes("lan_only"));
-}
-
-export function providerSummary(features: Features | null): string {
-  const providers = features?.providers;
-  if (!providers) return "";
-  const { dhcp, dns } = providers;
-  if (dhcp && dns?.shared) return `DNS/DHCP ${dhcp.label}`;
-  const parts = [dhcp && `DHCP ${dhcp.label}`, dns && `DNS ${dns.label}`].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "no network provider";
 }

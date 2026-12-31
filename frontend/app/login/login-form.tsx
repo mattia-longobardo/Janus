@@ -2,99 +2,56 @@
 
 import { useState, type FormEvent } from "react";
 
+import { Banner } from "@/components/kit/states";
+import { PasswordField } from "@/components/password-field";
+import type { LoginProblem } from "@/app/login/problem";
 import { safeCallbackUrl } from "@/lib/auth/callback-url";
 import { authClient } from "@/lib/auth/client";
+import { useT, type T } from "@/lib/i18n";
 
 export type LoginProvider = { id: string; name: string };
+/** better-auth's own limit window, when the answer does not say how long to wait. */
+const RETRY_S = 10;
 
-const inputClass = "h-11 w-full rounded-lg border border-line bg-card px-3 text-sm";
-const primaryClass = "h-12 w-full rounded-lg border border-accent bg-accent text-sm font-semibold text-accent-ink disabled:opacity-60";
-
-export function urlErrorMessage(error: string | undefined): string | null {
-  if (!error) return null;
-  return error === "AccessDenied" ? "This account is not allowed to use Janus." : "Sign-in is not available right now. Try again.";
+function words(problem: LoginProblem, t: T): { title: string; text: string } {
+  switch (problem.kind) {
+    case "wrong": return { title: t("auth.wrongTitle"), text: t("auth.wrongText") };
+    case "denied": return { title: t("auth.deniedTitle"), text: t("auth.deniedText") };
+    case "rate": return { title: t("auth.rateTitle"), text: t("auth.rateText", { n: problem.seconds }) };
+    case "provider": return { title: t("auth.providerDown", { name: problem.name }), text: t("auth.providerDownRetry") };
+    case "unavailable": return { title: t("auth.unavailableTitle"), text: t("auth.unavailableText") };
+  }
 }
 
-export function LoginForm({ providers, error, callbackUrl }: { providers: LoginProvider[]; error?: string; callbackUrl?: string }) {
+export function ProblemBanner({ problem }: { problem: LoginProblem }) {
+  const { title, text } = words(problem, useT());
+  return <Banner title={title}>{text}</Banner>;
+}
+
+export function LoginForm({ providers, unreachable = [], problem: first = null, callbackUrl }: {
+  providers: LoginProvider[]; unreachable?: string[]; problem?: LoginProblem | null; callbackUrl?: string;
+}) {
+  const t = useT();
   const target = safeCallbackUrl(callbackUrl);
-  const [message, setMessage] = useState<string | null>(urlErrorMessage(error));
+  const [problem, setProblem] = useState(first);
   const [busy, setBusy] = useState(false);
 
   async function onPassword(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     setBusy(true);
-    setMessage(null);
+    setProblem(null);
+    let seconds = RETRY_S;
     try {
-      const { error: err } = await authClient.signIn.username({
-        username: String(form.get("username") ?? ""),
-        password: String(form.get("password") ?? ""),
-      });
-      if (err) {
-        setMessage(err.message || "Sign-in failed.");
-        return;
-      }
-      window.location.assign(target);
+      const { error } = await authClient.signIn.username(
+        { username: String(form.get("username") ?? ""), password: String(form.get("password") ?? "") },
+        { onError: ({ response }) => { seconds = Number(response.headers.get("X-Retry-After")) || RETRY_S; } },
+      );
+      if (!error) return window.location.assign(target);
+      if (error.status === 429) setProblem({ kind: "rate", seconds });
+      else setProblem({ kind: error.status >= 500 ? "unavailable" : "wrong" });
     } catch {
-      setMessage("Sign-in is not available right now. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-4">
-      {message && (
-        <p role="alert" className="rounded-lg border border-bad px-3 py-2 text-sm text-bad">
-          {message}
-        </p>
-      )}
-      <form onSubmit={onPassword} className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1 text-sm text-muted">
-          Username
-          <input name="username" autoComplete="username" required className={inputClass} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm text-muted">
-          Password
-          <input name="password" type="password" autoComplete="current-password" required className={inputClass} />
-        </label>
-        <button type="submit" disabled={busy} className={primaryClass}>
-          Sign in
-        </button>
-      </form>
-      <ProviderButtons providers={providers} callbackUrl={target} disabled={busy} onMessage={setMessage} />
-    </div>
-  );
-}
-
-/**
- * One "Sign in with …" button per OIDC provider. Errors go to `onMessage`, or to an alert of its own when the
- * caller has none (the setup page).
- */
-export function ProviderButtons({
-  providers,
-  callbackUrl,
-  disabled = false,
-  onMessage,
-}: {
-  providers: LoginProvider[];
-  callbackUrl?: string;
-  disabled?: boolean;
-  onMessage?: (message: string | null) => void;
-}) {
-  const target = safeCallbackUrl(callbackUrl);
-  const [busy, setBusy] = useState(false);
-  const [ownMessage, setOwnMessage] = useState<string | null>(null);
-  const report = onMessage ?? setOwnMessage;
-
-  async function onProvider(provider: LoginProvider) {
-    setBusy(true);
-    report(null);
-    try {
-      const { error: err } = await authClient.signIn.social({ provider: provider.id, callbackURL: target });
-      if (err) report(err.code === "PROVIDER_NOT_FOUND" ? `${provider.name} is not reachable right now. Try again later.` : err.message || "Sign-in failed.");
-    } catch {
-      report(`${provider.name} is not reachable right now. Try again later.`);
+      setProblem({ kind: "unavailable" });
     } finally {
       setBusy(false);
     }
@@ -102,22 +59,55 @@ export function ProviderButtons({
 
   return (
     <>
-      {!onMessage && ownMessage && (
-        <p role="alert" className="rounded-lg border border-bad px-3 py-2 text-sm text-bad">
-          {ownMessage}
-        </p>
-      )}
-      {providers.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          disabled={disabled || busy}
-          onClick={() => onProvider(p)}
-          className="h-12 w-full rounded-lg border border-line bg-card text-sm font-semibold disabled:opacity-60"
-        >
-          Sign in with {p.name}
-        </button>
-      ))}
+      {problem && <ProblemBanner problem={problem} />}
+      <h1>{t("auth.signIn")}</h1>
+      <p className="lead">{t("auth.lead")}</p>
+      <form onSubmit={onPassword}>
+        <label className="fld">
+          <span>{t("auth.username")}</span>
+          <input className="input" name="username" autoComplete="username" autoCapitalize="off" spellCheck={false} required />
+        </label>
+        <PasswordField label={t("auth.password")} name="password" autoComplete="current-password" />
+        <button className="xb xb--p go" type="submit" disabled={busy}>{t("auth.signIn")}</button>
+      </form>
+      <ProviderButtons providers={providers} unreachable={unreachable} callbackUrl={target} disabled={busy} onProblem={setProblem} />
+    </>
+  );
+}
+
+/** One button per OIDC provider that answers; one that does not becomes a line of text, so its absence is explained. */
+export function ProviderButtons({ providers, unreachable = [], callbackUrl, disabled = false, onProblem }: {
+  providers: LoginProvider[]; unreachable?: string[]; callbackUrl?: string; disabled?: boolean; onProblem: (problem: LoginProblem | null) => void;
+}) {
+  const t = useT();
+  const target = safeCallbackUrl(callbackUrl);
+  const [busy, setBusy] = useState(false);
+  if (!providers.length && !unreachable.length) return null;
+
+  async function onProvider(provider: LoginProvider) {
+    setBusy(true);
+    onProblem(null);
+    try {
+      const { error } = await authClient.signIn.social({ provider: provider.id, callbackURL: target });
+      if (error) onProblem({ kind: "provider", name: provider.name });
+    } catch {
+      onProblem({ kind: "provider", name: provider.name });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <p className="or"><span>{t("auth.or")}</span></p>
+      <div className="idp">
+        {providers.map((p) => (
+          <button key={p.id} type="button" className="xb" disabled={disabled || busy} onClick={() => onProvider(p)}>{t("auth.signInWith", { name: p.name })}</button>
+        ))}
+        {unreachable.map((name) => (
+          <p key={name} className="idp__off"><b>{t("auth.providerDown", { name })}</b><span>{t("auth.providerDownText")}</span></p>
+        ))}
+      </div>
     </>
   );
 }

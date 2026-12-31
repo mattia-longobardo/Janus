@@ -17,15 +17,21 @@ async function pendingDevice(api: APIRequestContext) {
 test("approve a pending device from /pending (F6)", async ({ page }, info) => {
   const problems = watch(page);
   const device = await pendingDevice(page.request);
-  await page.goto("/pending");
+  await page.goto(`/pending#${device.id}`);
   await settle(page);
-  const form = page.locator("form").filter({ has: page.locator(`#ip-${device.id}`) });
-  await form.getByRole("textbox").first().fill(`Tablet ${tag()}`);
-  await form.getByRole("combobox").selectOption({ label: "Smart home" }); // 9 free addresses: one approval per viewport on a fresh seed
-  await form.getByRole("button", { name: "Next free" }).click();
-  await expect(form.locator(`#ip-${device.id}`)).toHaveValue(/^192\.168\.1\.10\d$/);
-  await form.getByRole("button", { name: "Approve and assign IP" }).click();
-  await expect(page.getByText(new RegExp(`Tablet ${tag()}.*`)).first()).toBeVisible();
+  // One request at a time on a phone, one per row on a desktop.
+  const phone = page.viewportSize()!.width < 768;
+  const form = phone ? page.getByRole("main") : page.locator(`#req-${device.id}`);
+  await expect(form.getByText(device.mac).first()).toBeAttached();
+  if (!phone && (await form.getAttribute("open")) === null) await form.locator("summary").click();
+  await form.getByLabel("Name", { exact: true }).fill(`Tablet ${tag()}`);
+  // 9 free addresses: one approval per viewport on a fresh seed
+  if (phone) await form.getByRole("radio", { name: "Smart home" }).click();
+  else await form.getByLabel("Group", { exact: true }).selectOption({ label: "Smart home" });
+  await form.getByRole("button", { name: "First free" }).click();
+  await expect(form.getByLabel("Reserved IP")).toHaveValue(/^192\.168\.1\.10\d$/);
+  await (phone ? page : form).getByRole("button", { name: /^Approve/ }).first().click();
+  await expect.poll(async () => (await (await page.request.get(`/api/devices/${device.id}`)).json()).access).toBe("authorized");
   await shot(page, info, "flow_approve");
   const after = await (await page.request.get(`/api/devices/${device.id}`)).json();
   expect(after.access).toBe("authorized");
@@ -36,11 +42,11 @@ test("approve a pending device from /pending (F6)", async ({ page }, info) => {
 test("search, access filter and Excel export on /devices (F1, F24)", async ({ page }, info) => {
   await page.goto("/devices");
   await settle(page);
-  await page.getByRole("searchbox", { name: "Search devices" }).or(page.getByLabel("Search devices")).fill("LAPTOP");
+  await page.getByRole("main").getByRole("searchbox").fill("LAPTOP");
   await expect(page.getByText("LAPTOP_A").first()).toBeVisible();
   await expect(page.getByText("PHONE_A")).toHaveCount(0);
   await shot(page, info, "flow_devices_search");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByText("Download Excel").click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: /Excel/ }).click()]);
   expect(download.suggestedFilename()).toMatch(/^janus-devices-\d{4}-\d{2}-\d{2}\.xlsx$/);
 });
 
@@ -90,6 +96,43 @@ test("group create, refuse delete while in use, delete when empty (F2)", async (
   expect((await api.delete(`/api/groups/${group.id}`)).ok()).toBe(true);
 });
 
+test("set and remove the access hours of a group (F32)", async ({ page }, info) => {
+  const problems = watch(page);
+  const api = page.request;
+  const name = `Hours ${tag()}`;
+  const base = 130 + 10 * (["desktop-1440", "desktop-1280", "tablet-768", "mobile-390", "mobile-360"].indexOf(info.project.name));
+  type Row = { id: number; name: string; access_hours: unknown };
+  const groups = async () => (await (await api.get("/api/groups")).json()) as Row[];
+  const stale = (await groups()).find((g) => g.name === name);
+  if (stale) await api.delete(`/api/groups/${stale.id}`);
+  const group = (await (await api.post("/api/groups", {
+    data: { name, color: "#3366CC", icon: "device", range_start: `192.168.1.${base}`, range_end: `192.168.1.${base + 5}`, default_access: "authorized" },
+  })).json()) as Row;
+  const saved = async () => (await groups()).find((g) => g.id === group.id)!.access_hours;
+  try {
+    const open = async () => {
+      await page.goto(`/groups?edit=${group.id}${page.viewportSize()!.width < 768 ? "&v=hours" : ""}`);
+      await settle(page);
+    };
+    await open();
+    await page.getByRole("radio", { name: "Only at certain hours" }).click();
+    await page.getByRole("group", { name: /^Slot/ }).getByLabel("From").fill("22:00");
+    await page.getByRole("group", { name: /^Slot/ }).getByLabel("To", { exact: true }).fill("07:30");
+    await expect(page.getByText(/next day|day after/i).first()).toBeVisible();
+    // Not a full-page picture: it resizes the window for a moment, which resets a form being filled in.
+    await page.screenshot({ path: info.outputPath("flow_hours.png") });
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(saved).toEqual([{ days: [0, 1, 2, 3, 4], from: "22:00", to: "07:30" }]);
+    await open();
+    await page.getByRole("radio", { name: "Always" }).click();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(saved).toBeNull();
+    expect(problems).toEqual([]);
+  } finally {
+    await api.delete(`/api/groups/${group.id}`);
+  }
+});
+
 test("add a guest by MAC on /guests (F11)", async ({ page }, info) => {
   const problems = watch(page);
   const mac = info.project.name.startsWith("mobile") ? "00:00:5E:00:53:C2" : "00:00:5E:00:53:C1";
@@ -97,7 +140,7 @@ test("add a guest by MAC on /guests (F11)", async ({ page }, info) => {
   if (old) await page.request.delete(`/api/guests/${old.id}`); // left over by a previous run
   await page.goto("/guests");
   await settle(page);
-  await page.getByRole("button", { name: /Add guest/ }).first().click();
+  await page.getByRole("button", { name: /^Add( guest)?$/ }).first().click();
   await page.getByLabel("MAC address").fill(mac);
   await page.getByLabel("Name").fill(`Visitor ${tag()}`);
   await page.getByRole("button", { name: "Save guest" }).click();
@@ -111,7 +154,7 @@ test("add a guest by MAC on /guests (F11)", async ({ page }, info) => {
 test("IP plan CSV export (F2, F24)", async ({ page }) => {
   await page.goto("/ip-plan");
   await settle(page);
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export" }).click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export CSV" }).click()]);
   expect(download.suggestedFilename()).toBe("janus-ip-plan.csv");
 });
 
@@ -133,9 +176,9 @@ test("enforcement cannot switch to apply without a DHCP provider (F7)", async ({
 });
 
 test("theme choice persists across reloads (F30)", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/more");
   await settle(page);
-  await page.getByRole("group", { name: "Theme" }).getByRole("button", { name: "dark" }).click();
+  await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Dark" }).click();
   await page.goto("/groups");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   expect(await page.evaluate(() => localStorage.getItem("janus.theme"))).toBe("dark");
@@ -160,7 +203,12 @@ test("bug #1: /settings renders on the server without a 500 and keeps the theme"
 test("bug #8 (F16): the event type filter offers sync.mode, group.compacted and settings.*", async ({ page }) => {
   await page.goto("/events");
   await settle(page);
-  const options = await page.locator("select").first().locator("option").evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
+  const kinds = page.getByLabel("Type", { exact: true });
+  if (page.viewportSize()!.width < 768) {
+    await expect(kinds.getByRole("button")).not.toHaveCount(0);
+    return; // a phone filters by family
+  }
+  const options = await kinds.locator("option").evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
   expect(options).toEqual(expect.arrayContaining(["sync.mode", "group.compacted", "settings.network"]));
 });
 
@@ -178,12 +226,12 @@ test("bug #7 (F2): Close gaps preview does not promise an immediate provider wri
     .find((d) => d.mac === "00:00:5E:00:53:20")!;
   expect((await api.patch(`/api/devices/${plug.id}`, { data: { group_id: group.id, static_ip: `192.168.1.${base + 3}` } })).status()).toBe(200);
   try {
-    await page.goto("/groups");
+    await page.goto(`/groups?edit=${group.id}`);
     await settle(page);
-    await page.getByRole("button", { name: new RegExp(`^${name}`) }).click();
     await page.getByRole("button", { name: /Close gaps/ }).first().click();
-    await expect(page.getByLabel("Close gaps preview")).toBeVisible();
-    await expect(page.getByText("gets the new reservations at once")).toHaveCount(0, { timeout: 2_000 });
+    const preview = page.getByRole("dialog");
+    await expect(preview.getByText(`192.168.1.${base + 3} → 192.168.1.${base}`)).toBeVisible();
+    await expect(preview.getByText(/DHCP does not change|at the next sync/)).toBeVisible();
   } finally {
     await api.patch(`/api/devices/${plug.id}`, { data: { group_id: plug.group_id, static_ip: plug.static_ip } });
     await api.delete(`/api/groups/${group.id}`);
@@ -198,23 +246,27 @@ test("F2/F20: the IP plan draws every address of a /23, one /24 block at a time 
     await settle(page);
     await shot(page, info, "ipplan_slash23");
     if (page.viewportSize()!.width < 768) {
-      // Small screens get a list by range instead of the grid, so nothing is cut off.
-      await expect(page.getByLabel("Address map")).toBeHidden();
-      await expect(page.getByRole("heading", { name: "Addresses by range" })).toBeVisible();
+      // A phone gets a picture without targets, then a list by range.
+      await expect(page.getByRole("img", { name: /^256 addresses/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ranges" })).toBeVisible();
       return;
     }
-    const map = page.getByLabel("Address map");
-    await page.getByLabel("Block").selectOption({ index: 0 });
-    const first = await map.getByRole("gridcell").count();
-    await page.getByLabel("Block").selectOption({ index: 1 });
-    const second = await map.getByRole("gridcell").count();
-    expect(first + second).toBe(512);
+    const grid = page.getByRole("group", { name: /addresses in block/ });
+    const cells = grid.getByRole("button");
+    const block = page.getByLabel("Block", { exact: true });
+    const values = await block.locator("option").evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value));
+    let total = 0;
+    for (const value of values) {
+      await block.selectOption(value);
+      total += await cells.count();
+    }
+    expect(total).toBe(512);
     // Roving tabindex: one tab stop, arrows move it.
-    const grid = map.getByRole("grid");
     await expect(grid.locator('[tabindex="0"]')).toHaveCount(1);
+    const start = Number(await grid.locator('[tabindex="0"]').getAttribute("data-n"));
     await grid.locator('[tabindex="0"]').focus();
     await page.keyboard.press("ArrowRight");
-    await expect(page.locator(":focus")).toHaveAttribute("data-index", "1");
+    await expect(page.locator(":focus")).toHaveAttribute("data-n", String(start + 1));
   } finally {
     await api.put("/api/settings", { data: { network: { subnet: null } } });
   }

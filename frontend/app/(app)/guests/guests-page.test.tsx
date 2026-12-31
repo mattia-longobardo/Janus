@@ -2,12 +2,15 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
+import * as dialogsModule from "@/components/kit/dialogs";
 import { api } from "@/lib/api";
 import * as featuresModule from "@/lib/features";
 import { makeDevice } from "@/lib/test-data";
 import type { Features, Guest } from "@/lib/types";
 
 import GuestsPage from "./page";
+
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }), usePathname: () => "/guests" }));
 
 const soon = new Date(Date.now() + 3 * 3_600_000).toISOString();
 const guest = (over: Partial<Guest>): Guest => ({
@@ -37,37 +40,39 @@ describe("GuestsPage", () => {
     await screen.findByText("Bob laptop");
     const rows = screen.getAllByRole("row");
     expect(rows.slice(1).map((r) => r.querySelector("td")?.textContent)).toEqual(["Bob laptop", "Cleo tablet", "Anna phone"]);
-    expect(within(rows[1]).getByText("default")).toBeTruthy();
+    expect(within(rows[1]).getByText("general rule")).toBeTruthy();
     expect(within(rows[2]).getByText("if idle")).toBeTruthy();
     expect(within(rows[3]).getByText("never")).toBeTruthy();
-    expect(screen.queryByText(/Set a guest pool/)).toBeNull();
+    expect(screen.queryByText(/There is no guest pool/)).toBeNull();
   });
 
   it("warns about quarantine addresses only when there is no pool and the provider quarantines", async () => {
     setup({ guests: { enabled: true, pool: false }, providers: { dhcp: DHCP, dns: null } });
     const { unmount } = render(<GuestsPage />);
-    expect(await screen.findByText(/Set a guest pool in Groups → Guests\. Without one, guests have internet access but get an address from the quarantine range/)).toBeTruthy();
+    expect(await screen.findByText(/There is no guest pool/)).toBeTruthy();
     unmount();
     setup({ guests: { enabled: true, pool: false }, providers: { dhcp: { ...DHCP, capabilities: [] }, dns: null } });
     render(<GuestsPage />);
     await screen.findByText("Bob laptop");
-    expect(screen.queryByText(/Set a guest pool/)).toBeNull();
+    expect(screen.queryByText(/There is no guest pool/)).toBeNull();
   });
 
   it("shows why the guest range is not active on the provider", async () => {
     setup({ guests: { enabled: true, pool: true, pool_error: "add this line on the Pi-hole host" }, providers: { dhcp: DHCP, dns: null } });
     render(<GuestsPage />);
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe("The guest range is not active on Pi-hole. add this line on the Pi-hole host");
+    expect(alert.textContent).toContain("The guest range is not active on Pi-hole");
+    expect(alert.textContent).toContain("add this line on the Pi-hole host");
   });
 
   it("removes a guest after confirming", async () => {
     setup({ guests: { enabled: true, pool: true } });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirm = vi.fn(async () => true);
+    vi.spyOn(dialogsModule, "useDialogs").mockReturnValue({ confirm, pick: async () => null, actions: async () => null, toast: vi.fn() });
     const del = vi.spyOn(api, "del").mockResolvedValue(undefined);
     render(<GuestsPage />);
     await userEvent.click(await screen.findByRole("button", { name: "Remove Anna phone" }));
-    expect(confirm).toHaveBeenCalledWith("Remove Anna phone? If it is still connected it will show up again in Pending.");
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Remove Anna phone?", danger: true }));
     expect(del).toHaveBeenCalledWith("/guests/g1");
   });
 

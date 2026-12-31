@@ -1,0 +1,43 @@
+/* Settings, notifications and event log: what the design files do not have as a class. */
+.sync small { flex: 1 1 180px; min-width: 0; }
+.ev .st { align-items: baseline; font-size: inherit; font-weight: 400; color: var(--ink); white-space: normal; }
+.ev__none { margin: 0; padding: 12px 16px; color: var(--ink-2); font-size: var(--fs-13); }
+[data-layout="desktop"] .ev--long li { grid-template-columns: 110px minmax(0, 1fr); padding: 8px 16px; }
+[data-layout="phone"] .ev--long .ev time { width: 104px; }
+.contents { display: contents; }
+.accs { border-top: 1px solid var(--line); }
+[data-layout="phone"] .set-m { margin-top: 14px; }
+[data-layout="phone"] .list > .state { padding: 32px 16px; }
+.fld > code { font-weight: 400; } p.fld { margin: 0; }
+.note--warn { font-size: var(--fs-13); }
+
+/* notifications */
+.wrap { overflow-wrap: anywhere; }
+.rule { display: grid; gap: 16px; } .rule p { margin: 0; color: var(--ink-2); font-size: var(--fs-14); }
+.row__t--wrap { white-space: normal; } .row__t--wrap .st { align-items: baseline; white-space: normal; font-size: var(--fs-16); font-weight: 600; color: var(--ink); }
+[data-layout="desktop"] .master { margin-bottom: 16px; }
+[data-layout="desktop"] .rules-h { margin: 0 0 8px; }
+[data-layout="desktop"] .ntf tbody th { position: static; height: 44px; font-weight: 600; white-space: normal; }
+[data-layout="desktop"] .ntf tbody .st { color: var(--ink); white-space: normal; }
+[data-layout="desktop"] .ntf small { display: block; padding-left: 14px; color: var(--ink-2); font-size: var(--fs-12); font-weight: 400; }
+[data-layout="desktop"] .ntf td small { padding: 0 0 4px 2px; }
+[data-layout="desktop"] .ntf select { min-height: 32px; margin: 4px 0; }
+[data-layout="desktop"] .ntf .tick { display: inline-grid; place-items: center; width: 32px; height: 32px; cursor: pointer; }
+
+/* event log */
+.older { display: flex; justify-content: center; padding: 12px 16px; }
+[data-layout="desktop"] .log th:nth-child(1) { width: 70px; } [data-layout="desktop"] .log th:nth-child(2) { width: 110px; } [data-layout="desktop"] .log th:nth-child(3) { width: 220px; }
+[data-layout="desktop"] .log .gh th { position: static; width: auto; height: 34px; background: var(--surface-0); color: var(--ink); font-weight: 650; }
+[data-layout="desktop"] .log .what { white-space: normal; min-width: 260px; }
+[data-layout="desktop"] .log .mac { min-height: 32px; padding: 0; border: 0; background: none; color: var(--link, var(--fiber)); font-size: var(--fs-13); cursor: pointer; }
+[data-layout="desktop"] .log .mac:hover { text-decoration: underline; }
+[data-layout="phone"] .log-p { padding: 0 var(--pad); }
+[data-layout="phone"] .log-p .seg2 { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line-strong); border-radius: var(--r-control); overflow: hidden; }
+[data-layout="phone"] .log-p .seg2 button { min-height: 44px; border: 0; background: var(--surface-1); color: var(--ink); font: inherit; font-size: var(--fs-14); font-weight: 600; }
+[data-layout="phone"] .log-p .seg2 button + button { border-left: 1px solid var(--line-strong); }
+[data-layout="phone"] .log-p .seg2 button[aria-pressed="true"] { background: var(--ink); color: var(--surface-1); }
+[data-layout="phone"] .log-s { margin-top: 12px; } [data-layout="phone"] .log-s .skel { background: var(--surface-1); }
+[data-layout="phone"] .row--still { cursor: default; }
+[data-layout="phone"] .log-p ~ section .row__t--wrap .st { font-weight: 400; }
+[data-layout="phone"] :is(.blk, .acc__b) .note { margin: 0; }
+.sets .card .skel { border: 0; border-radius: 0; }

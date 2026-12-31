@@ -8,7 +8,7 @@ from pathlib import Path
 from redis import Redis
 from sqlalchemy.orm import Session
 
-from app import guests
+from app import access_hours, guests
 from app.config import settings
 from app.db import SessionLocal
 from app.enforcement.reservations import ReservationDiff
@@ -24,7 +24,7 @@ from app.notify.config import build_senders
 from app.notify.debounce import Debouncer, RedisDebouncer
 from app.notify.dispatcher import Sender, dispatch_pending
 from app.presence import evaluate_presence, purge_sightings
-from app.providers.base import Capability, LeaseControl, ProviderError, Role, role_capabilities
+from app.providers.base import Capability, LeaseControl, LeaseTable, ProviderError, Role, role_capabilities
 from app.providers.config import load_role
 from app.providers.runtime import DhcpRef, dhcp_identity, label, record_dhcp_identity, reservation_provider
 from app.syncmode import load_sync_mode, load_sync_mode_with, set_sync_mode
@@ -75,6 +75,7 @@ def reconcile_once(
     """Bring the DHCP provider's reservations in line with Janus. Without a provider that takes reservations there
     is nothing to do, and an outage left open from before is dropped silently. During a maintenance window with
     `pause_isolation` it only plans."""
+    now = now or datetime.now(UTC)
     with session_factory() as db:
         try:
             dhcp = factory_for(db)
@@ -94,15 +95,16 @@ def reconcile_once(
             # D9 also for env changes: a different DHCP box is never written to before a review.
             log.warning("DHCP provider changed to %s: switching to dry-run", dhcp_identity(db, kind))
             set_sync_mode(db, "dry-run", actor="system")
+            access_hours.forget_written(db)
             apply = False
         if apply is None:
             apply = load_sync_mode(db) == "apply"
-        if apply and enforcement_paused(load_windows(db), now or datetime.now(UTC), current_tz(db)):
+        if apply and enforcement_paused(load_windows(db), now, current_tz(db)):
             log.info("maintenance window: enforcement paused, reconcile only plans")
             apply = False
         try:
             with factory() as store:
-                diff = apply_sync(db, store, kind, policies) if apply else plan_sync(db, store, kind, policies)
+                diff = (apply_sync if apply else plan_sync)(db, store, kind, policies, now)
         except ProviderError as exc:
             log.warning("reconcile failed: %s", exc)
             _mark_down(db, Role.DHCP.value, str(exc), provider=provider)
@@ -113,6 +115,35 @@ def reconcile_once(
         if not diff.empty:
             log.info("reconcile %s: %s", "applied" if apply else "dry-run", diff.as_dict(store.describe))
         return diff
+
+
+def hours_once(session_factory: SessionFactory, factory_for: Callable[[Session], DhcpRef | None],
+               now: datetime | None = None) -> bool:
+    """Suspend or give back the Internet when access hours end or start: a normal reconcile, run within a minute of
+    the change instead of at the next interval. Writes only in `apply` and outside paused maintenance; then reads the
+    leases of the devices that still have the old gateway setting. True when a change was due and tried."""
+    now = now or datetime.now(UTC)
+    with session_factory() as db:
+        if load_sync_mode(db) != "apply" or enforcement_paused(load_windows(db), now, current_tz(db)):
+            return False
+        dhcp = factory_for(db)
+        if dhcp is None:
+            return False
+        _, policies, factory = dhcp
+        due = access_hours.change_due(db, policies, now)
+    if due:
+        reconcile_once(session_factory, factory_for, now=now)
+    with session_factory() as db:
+        if not access_hours.waiting(db):
+            return due
+        try:
+            with factory() as provider:
+                if isinstance(provider, LeaseTable):
+                    access_hours.refresh_waiting(db, provider.leases(), provider.lease_seconds(), now)
+        except ProviderError as exc:
+            log.warning("reading the leases failed: %s", exc)   # the reconcile reports the outage
+        db.commit()
+    return due
 
 
 def guests_once(session_factory: SessionFactory, factory_for: Callable[[Session], DhcpRef | None],
@@ -227,6 +258,7 @@ def main() -> None:
     debouncer = RedisDebouncer(Redis.from_url(settings.redis_url))
     jobs: list[tuple[str, int, Callable[[], object]]] = [
         ("reconcile", settings.reconcile_interval_s, lambda: reconcile_once(SessionLocal, dhcp_for)),
+        ("hours", 60, lambda: hours_once(SessionLocal, dhcp_for)),
         ("presence", settings.presence_interval_s, lambda: presence_once(SessionLocal)),
         ("dns", 60, lambda: dns_check_once(SessionLocal)),
         ("dispatch", settings.dispatch_interval_s, lambda: dispatch_once(SessionLocal, debouncer)),

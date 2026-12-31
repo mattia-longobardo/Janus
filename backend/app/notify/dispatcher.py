@@ -9,6 +9,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.events import record_event
+from app.general import instance_language
 from app.maintenance import Window, alerts_muted
 from app.models import Device, Event, Setting
 from app.notify.channels import NotifyError
@@ -38,7 +39,7 @@ class Sender(Protocol):
 
 def debounce_key(event: Event) -> str:
     payload = event.payload or {}
-    subject = event.mac or payload.get("ip") or payload.get("service") or "-"
+    subject = event.mac or payload.get("ip") or payload.get("service") or payload.get("group") or "-"
     return f"{event.type}:{subject}"
 
 
@@ -92,7 +93,7 @@ def dispatch_pending(
         db.flush()
         return 0
 
-    ns = load_notify_settings(db)
+    ns, language = load_notify_settings(db), instance_language(db)
     rules = load_rules(db)
     priorities = load_priorities(db)
     ready = {name for name, sender in senders.items() if sender.ready(ns)}
@@ -107,7 +108,7 @@ def dispatch_pending(
     def attempt(event: Event, entry: dict[str, Any]) -> bool:
         device = db.scalar(select(Device).where(Device.mac == event.mac)) if event.mac else None
         message = render(event, device.name if device else None, base_url=base_url, tz=tz,
-                         quarantine_active=quarantine_active)
+                         quarantine_active=quarantine_active, language=language)
         message = replace(message, priority=effective_priority(event.type, priorities))
         transient: dict[str, str] = {}
         for channel in entry["channels"]:

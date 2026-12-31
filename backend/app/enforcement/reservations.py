@@ -1,10 +1,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.access_hours import policy_filter
 from app.models import Access, Device, Setting
 from app.providers.base import CurrentEntry, Policy, Reservation
 
@@ -18,6 +20,11 @@ class ReservationDiff:
     to_remove: list[CurrentEntry] = field(default_factory=list)
     unmanaged: list[CurrentEntry] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
+    refused: dict[str, str | None] = field(default_factory=dict)   # the rows behind `failed`, with their MAC
+
+    def refuse(self, row: str, mac: str | None, reason: str) -> None:
+        self.failed.append(f"{row}: {reason}")
+        self.refused[row] = mac
 
     @property
     def empty(self) -> bool:
@@ -32,10 +39,11 @@ class ReservationDiff:
         }
 
 
-def desired_reservations(db: Session, policies: frozenset[Policy]) -> set[Reservation]:
-    """What the provider should hold. Policies the provider does not support are left out here; approving a
-    device with such a policy is refused upfront."""
+def desired_reservations(db: Session, policies: frozenset[Policy], now: datetime | None = None) -> set[Reservation]:
+    """What the provider should hold now: outside its access hours a device has the LAN-only policy. Policies the
+    provider does not support are left out here; approving a device with such a policy is refused upfront."""
     wanted = {access: policy for access, policy in _ADDRESSED.items() if policy in policies}
+    policy_now = policy_filter(db, policies, now or datetime.now(UTC))
     desired: set[Reservation] = set()
     if wanted:
         rows = db.scalars(
@@ -43,11 +51,11 @@ def desired_reservations(db: Session, policies: frozenset[Policy]) -> set[Reserv
                 Device.mac.is_not(None), Device.static_ip.is_not(None), Device.access.in_(list(wanted))
             )
         )
-        desired |= {Reservation(d.mac, d.hostname, d.static_ip, wanted[d.access]) for d in rows}
+        desired |= {Reservation(d.mac, d.hostname, d.static_ip, policy_now(d, wanted[d.access])) for d in rows}
     if Policy.GUEST in policies:
         # No address: the provider leases one from its guest pool.
         rows = db.scalars(select(Device).where(Device.mac.is_not(None), Device.access == Access.guest))
-        desired |= {Reservation(d.mac, d.hostname, None, Policy.GUEST) for d in rows}
+        desired |= {Reservation(d.mac, d.hostname, None, policy_now(d, Policy.GUEST)) for d in rows}
     if Policy.BLOCKED in policies:
         rows = db.scalars(select(Device).where(Device.mac.is_not(None), Device.access == Access.blocked))
         desired |= {Reservation(d.mac, d.hostname, None, Policy.BLOCKED) for d in rows}
@@ -65,6 +73,21 @@ def written_macs(db: Session, kind: str) -> set[str] | None:
 
 def remember_written(db: Session, kind: str, macs: set[str]) -> None:
     db.merge(Setting(key=written_key(kind), value=sorted(macs)))
+
+
+def refused_key(kind: str) -> str:
+    return f"provider.{kind}.refused"
+
+
+def refused_rows(db: Session, kind: str) -> set[str]:
+    row = db.get(Setting, refused_key(kind))
+    return set(row.value) if row is not None and isinstance(row.value, list) else set()
+
+
+def remember_refused(db: Session, kind: str, rows: set[str]) -> None:
+    if rows != refused_rows(db, kind):
+        db.merge(Setting(key=refused_key(kind), value=sorted(rows)))
+        db.flush()
 
 
 def managed_macs(db: Session, kind: str, current: list[CurrentEntry]) -> set[str]:
@@ -109,7 +132,7 @@ def diff_reservations(
     for r in sorted(desired - present, key=_sort_key):
         clash = (taken_ips.get(r.ip) if r.ip else None) or taken_macs.get(r.mac)
         if clash is not None:
-            diff.failed.append(f"{label(r)}: would duplicate {clash}, skipped")
+            diff.refuse(label(r), r.mac, f"would duplicate {clash}, skipped")
             continue
         diff.to_add.append(r)
         if r.ip:

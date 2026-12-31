@@ -112,6 +112,11 @@ describe("wired uplinks shape the tree", () => {
     expect(Math.abs(positions.m0.x - positions.srv.x)).toBeLessThan(1);
   });
 
+  it("hangs an access point from the switch that feeds it", () => {
+    const nested = topology(devices, groups, GATEWAY, [{ id: 9, source_id: "srv", target_id: "ap1", kind: "wired", label: null }]);
+    expect([nested.parent.get("srv"), nested.parent.get("ap1"), nested.depth.get("ap1")]).toEqual(["gw", "srv", 2]);
+  });
+
   it("keeps tiers above the groups and nothing overlapping", () => {
     const boxes = groupBoxes(devices, groups, GATEWAY, positions, links);
     const lowestTier = Math.max(positions.p1.y, positions.m0.y) + TIER_H;

@@ -1,9 +1,8 @@
-import { Router } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
 import { NAV, visibleNav, type NavItem } from "@/lib/nav";
 
-const gated: NavItem = { href: "/gated", label: "Gated", icon: Router, requires: (f) => Boolean(f.guests?.enabled) };
+const gated: NavItem = { href: "/gated", label: "shell.map", icon: "map", section: "integrations", requires: (f) => Boolean(f.guests?.enabled) };
 
 describe("visibleNav", () => {
   it("keeps every ungated item and hides gated ones until features load", () => {

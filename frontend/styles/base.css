@@ -1,0 +1,38 @@
+/* Element defaults, colour keys (data-g) and the utilities every layout uses. */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; background: var(--surface-0); }
+body { margin: 0; min-height: 100dvh; background: var(--surface-0); color: var(--ink); font: 400 var(--fs-14)/1.45 var(--font); overflow-x: hidden; }
+a { color: var(--link); text-underline-offset: 2px; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+dialog { color: var(--ink); }
+dialog::backdrop { background: rgba(5, 12, 20, .45); }
+.num { font-variant-numeric: tabular-nums; font-stretch: var(--wdth-data); }
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.muted { color: var(--ink-2); font-weight: 400; }
+.ico-svg, .ui-svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* A group's colour: the palette token nearest to its saved colour (lib/colors.ts), or --gc set by vars() for a custom one. */
+[data-g="server"] { --gc: var(--g-server); } [data-g="media"] { --gc: var(--g-media); } [data-g="iot"] { --gc: var(--g-iot); }
+[data-g="famiglia"] { --gc: var(--g-famiglia); } [data-g="ospiti"] { --gc: var(--g-ospiti); } [data-g="lavoro"] { --gc: var(--g-lavoro); }
+[data-g="c7"] { --gc: var(--g-7); } [data-g="c8"] { --gc: var(--g-8); } [data-g="infra"] { --gc: var(--ink-3); } [data-g="wait"] { --gc: var(--wait); }
+
+[data-layout="phone"] { font-size: var(--fs-16); line-height: 1.4; }
+:where([data-layout="phone"]) .ico-svg, :where([data-layout="phone"]) .ui-svg { width: 20px; height: 20px; }
+
+/* glass: one material, only for controls over the 3D board and the desktop menu */
+.lg { background: var(--lg-bg); border: 1px solid var(--lg-edge); box-shadow: var(--lg-shadow); color: var(--ink); }
+@supports (backdrop-filter: blur(1px)) { .lg { backdrop-filter: blur(var(--lg-blur)) saturate(1.8); } }
+@supports not (backdrop-filter: blur(1px)) { .lg { background: var(--surface-1); } }
+@media (prefers-reduced-transparency: reduce) { .lg { backdrop-filter: none; background: var(--surface-1); } }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--wait) 30%, transparent); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes ping { 0% { opacity: .7; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes pinIn { from { opacity: 0; scale: .6; } }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

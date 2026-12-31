@@ -1,5 +1,5 @@
 """dhcp-host lines as Pi-hole stores them: `mac[,set:lanonly],ip,hostname,lease`, and for guests
-`mac,set:guest,hostname,lease` (no address: dnsmasq picks one from the `tag:guest` range)."""
+`mac,set:guest[,set:lanonly],hostname,lease` (no address: dnsmasq picks one from the `tag:guest` range)."""
 from ipaddress import IPv4Address
 
 from app.net.mac import normalize_mac
@@ -10,8 +10,9 @@ GUEST_TAG = "set:guest"
 
 
 def render(r: Reservation, lease: str) -> str:
-    if r.policy is Policy.GUEST:
-        return ",".join([r.mac.lower(), GUEST_TAG, r.hostname, lease])
+    if r.policy in (Policy.GUEST, Policy.GUEST_LAN_ONLY):
+        tags = [GUEST_TAG] if r.policy is Policy.GUEST else [GUEST_TAG, LAN_ONLY_TAG]
+        return ",".join([r.mac.lower(), *tags, r.hostname, lease])
     parts = [r.mac.lower()]
     if r.policy is Policy.LAN_ONLY:
         parts.append(LAN_ONLY_TAG)
@@ -29,9 +30,9 @@ def parse(raw: str, lease: str) -> CurrentEntry:
     parts = [p.strip() for p in raw.split(",")]
     lan_only, guest = LAN_ONLY_TAG in parts, GUEST_TAG in parts
     fields = [p for p in parts if p not in (LAN_ONLY_TAG, GUEST_TAG)]
-    if guest and not lan_only and len(fields) == 3:
+    if guest and len(fields) == 3:
         raw_mac, hostname, line_lease = fields
-        ip, entry_ip, policy = None, None, Policy.GUEST
+        ip, entry_ip, policy = None, None, Policy.GUEST_LAN_ONLY if lan_only else Policy.GUEST
     elif not guest and len(fields) == 4:
         raw_mac, ip, hostname, line_lease = fields
         entry_ip, policy = found_ip, Policy.LAN_ONLY if lan_only else Policy.FULL

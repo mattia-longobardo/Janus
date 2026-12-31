@@ -137,7 +137,7 @@ every client it manages with the note `janus:<policy>`, which **overwrites any n
 
 ### Guests
 
-Edited on the **Groups** page (the Guests row), like a group: colour and icon (`guests.settings` `color`/`icon`, validated
+Edited on the **Groups** page (Guests) and on the Guests page, like a group: colour and icon (`guests.settings` `color`/`icon`, validated
 like a group's; default `#4FC3D9`/`guest`), the guest pool as the range (`network.guest_start`/`guest_end`) and the global
 rules (`guests.settings`): `auto_remove_hours` (from the time the device became a guest) and `inactive_remove_hours` (from
 `max(last_seen, guest_since)`), each off or 1 to 8760 hours. A guest's own expiry replaces both rules. `GET /api/features`
@@ -147,7 +147,9 @@ they are listed on the Guests page.
 ### Other settings
 
 - **Network:** subnet, gateway, quarantine pool, sentinel interface, sweep interval, scan window. Values are validated against each other and against the group ranges. The sentinel restarts itself when one of its settings changes.
-- **Notifications:** per-event channel (Gotify, e-mail) and Gotify priority, quiet hours, time zone, test messages.
+- **Notifications:** per-event channel (Gotify, e-mail) and Gotify priority, quiet hours, test messages.
+- **General:** time zone, 24h/12h, language of email and Gotify (`en`, `it`). The language of the interface is a choice of each browser.
+- **Access hours:** days and times a group or the guests can use the Internet; needs a DHCP provider with a LAN-only policy (Pi-hole). See [F32](features.md#f32-access-hours).
 - **Maintenance windows:** recurring periods that mute offline and infrastructure alerts and pause scheduled scans.
-- **Groups:** IP range, default access, offline alert threshold, port scan on/off and interval.
-- **Sync mode:** `dry-run` / `apply`. Pi-hole's `cutover` and `rollback` commands set it as part of the DHCP takeover; for any other DHCP provider (UniFi) use Settings → Access control → Enforcement (admins only: switching to `apply` first shows the counts of `GET /api/sync/plan` and asks for confirmation), `POST /api/sync/mode {"mode": "apply" | "dry-run"}` or `janus sync-mode apply|dry-run`. Switching to `apply` is refused (409) without a DHCP provider that takes reservations. Like every API write it needs the admin role (the web proxy forwards the role of the session; a `user` gets `403`).
+- **Groups:** IP range, default access, access hours, offline alert threshold, port scan on/off and interval.
+- **Sync mode:** `dry-run` / `apply`. Pi-hole's `cutover` and `rollback` commands set it as part of the DHCP takeover; for any other DHCP provider (UniFi) use Settings → Enforcement (admins only: switching to `apply` first shows the counts of `GET /api/sync/plan` and asks for confirmation), `POST /api/sync/mode {"mode": "apply" | "dry-run"}` or `janus sync-mode apply|dry-run`. Switching to `apply` is refused (409) without a DHCP provider that takes reservations. Like every API write it needs the admin role (the web proxy forwards the role of the session; a `user` gets `403`).

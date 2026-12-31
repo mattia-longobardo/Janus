@@ -17,6 +17,7 @@ EVENT_TYPES: tuple[str, ...] = (
     "notify.test", "notify.failed",
     "import.csv",
     "settings.network", "settings.channels", "settings.providers",
+    "hours.started", "hours.ended",
     "guest.added", "guest.expired", "guest.removed",
 )
 KNOWN = frozenset(EVENT_TYPES)

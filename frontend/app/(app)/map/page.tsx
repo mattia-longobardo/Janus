@@ -1,14 +1,26 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 
-// @xyflow/react (and html-to-image, loaded on export) stay in their own chunks, fetched only on /map.
-const MapView = dynamic(() => import("./map-view"), {
-  loading: () => (
-    <div aria-busy="true" aria-label="Loading the network map" className="h-[calc(100dvh-110px)] min-h-[640px] rounded-[14px] border border-line" />
-  ),
-});
+import { BoardScreen } from "@/components/board/board-screen";
+import { DesktopPage } from "@/components/kit/page";
+import { Skeleton } from "@/components/kit/states";
+import { PhoneMap } from "@/components/map/phone-map";
+import { useT } from "@/lib/i18n";
+import { usePhone } from "@/lib/layout";
+
+function Loading() {
+  const t = useT();
+  return <DesktopPage title={t("shell.map")}><div className="card"><Skeleton rows={8} /></div></DesktopPage>;
+}
+
+// Its own chunk, fetched only here. Never on the server: xyflow's HTML has `style` attributes, which the CSP refuses.
+const DesktopMap = dynamic(() => import("@/components/map/canvas"), { ssr: false, loading: Loading });
 
 export default function MapPage() {
-  return <MapView />;
+  const phone = usePhone();
+  const board = useSearchParams().get("view") === "board";
+  if (!phone) return <DesktopMap />;
+  return board ? <BoardScreen /> : <PhoneMap />;
 }

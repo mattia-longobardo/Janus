@@ -11,7 +11,7 @@ const unifi = { kind: "unifi", label: "UniFi", capabilities: ["reservations"], p
 function show(features: Features | null) {
   vi.spyOn(featuresModule, "useFeatures").mockReturnValue({ features, reload: async () => {} });
   render(
-    <ProviderPageGate href="/integrations/pihole/cutover">
+    <ProviderPageGate href="/integrations/pihole/cutover" title="shell.piholeDhcp" name="Pi-hole">
       <p>cutover checks</p>
     </ProviderPageGate>,
   );
@@ -26,12 +26,12 @@ describe("ProviderPageGate", () => {
   it("keeps it closed for a DNS-only Pi-hole next to UniFi", () => {
     show({ providers: { dhcp: unifi, dns: pihole(["dns_query_log", "dns_probe"]) } });
     expect(screen.queryByText("cutover checks")).toBeNull();
-    expect(screen.getByText("This page is not available with the current network provider.")).toBeTruthy();
+    expect(screen.getByText("This page exists only when Pi-hole is the DHCP provider of Janus.")).toBeTruthy();
   });
 
   it("renders nothing of the page until features load", () => {
     show(null);
     expect(screen.queryByText("cutover checks")).toBeNull();
-    expect(screen.queryByText(/not available/)).toBeNull();
+    expect(screen.queryByText(/exists only when/)).toBeNull();
   });
 });

@@ -1,19 +1,22 @@
 import uuid
+from datetime import UTC, datetime
 from ipaddress import IPv4Address
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import access_hours, schedules
 from app.api.conflicts import commit_or_409
 from app.db import get_db
 from app.events import record_event
 from app.models import Access, Device, Group
 from app.net.ipplan import AssignmentError, IpRange, NetworkPlan, check_assignment, check_group_range, next_free
 from app.netconfig import load_netconfig
-from app.providers.runtime import infrastructure_ips
+from app.providers.base import Policy
+from app.providers.runtime import infrastructure_ips, policies, role_label
 
 router = APIRouter(prefix="/api/groups", tags=["groups"])
 GROUP_ACCESS = {Access.authorized, Access.lan_only}
@@ -23,6 +26,27 @@ REQUIRED_GROUP_FIELDS = ("name", "color", "icon", "range_start", "range_end", "d
 
 def plan(db: Session) -> NetworkPlan:
     return load_netconfig(db).plan()
+
+
+class HoursOut(BaseModel):
+    """What the access hours do now: see access_hours.HoursView."""
+    state: Literal["on", "out", "applying", "unsupported", "dry_run"]
+    in_hours: bool
+    changes_at: datetime | None
+    applies_by: datetime | None
+    written: bool
+
+
+def clean_hours(value: Any) -> schedules.Schedule | None:
+    return schedules.normalize(value)   # ScheduleError is a ValueError: pydantic answers 422
+
+
+def require_hours_support(db: Session, before: Any, after: Any, needed: Policy) -> None:
+    """New access hours on a provider that cannot keep the LAN without the Internet are refused (F6). Hours saved
+    before a provider change stay editable: the state says they are not applied."""
+    supported = policies(db)
+    if after and not before and supported and needed not in supported:
+        raise HTTPException(status.HTTP_409_CONFLICT, f"{role_label(db)} does not support access hours")
 
 
 class GroupIn(BaseModel):
@@ -35,6 +59,9 @@ class GroupIn(BaseModel):
     offline_alert_hours: int | None = Field(default=None, ge=1)
     scan_enabled: bool = False
     scan_interval_hours: int = Field(default=168, ge=1, le=720)
+    access_hours: list[dict[str, Any]] | None = None
+
+    _hours = field_validator("access_hours")(clean_hours)
 
     @field_validator("default_access")
     @classmethod
@@ -54,6 +81,9 @@ class GroupPatch(BaseModel):
     offline_alert_hours: int | None = Field(default=None, ge=1)
     scan_enabled: bool | None = None
     scan_interval_hours: int | None = Field(default=None, ge=1, le=720)
+    access_hours: list[dict[str, Any]] | None = None
+
+    _hours = field_validator("access_hours")(clean_hours)
 
     @field_validator("default_access")
     @classmethod
@@ -82,9 +112,12 @@ class GroupOut(BaseModel):
     device_count: int
     scan_enabled: bool
     scan_interval_hours: int
+    access_hours: list[dict[str, Any]] | None
+    hours: HoursOut | None
 
 
-def _out(db: Session, group: Group, count: int | None = None) -> GroupOut:
+def _out(db: Session, group: Group, count: int | None = None,
+         view: access_hours.HoursView | None = None) -> GroupOut:
     if count is None:
         count = db.scalar(select(func.count()).select_from(Device).where(Device.group_id == group.id)) or 0
     return GroupOut(
@@ -92,6 +125,7 @@ def _out(db: Session, group: Group, count: int | None = None) -> GroupOut:
         range_start=group.range_start, range_end=group.range_end, default_access=group.default_access,
         offline_alert_hours=group.offline_alert_hours, device_count=count,
         scan_enabled=group.scan_enabled, scan_interval_hours=group.scan_interval_hours,
+        access_hours=group.access_hours, hours=(view or access_hours.view(db)).group(group.id),
     )
 
 
@@ -126,18 +160,21 @@ def list_groups(db: Session = Depends(get_db)) -> list[GroupOut]:
     counts = dict(db.execute(select(Device.group_id, func.count()).where(Device.group_id.is_not(None))
                              .group_by(Device.group_id)).all())
     groups = db.scalars(select(Group).order_by(Group.range_start))
-    return sorted((_out(db, g, counts.get(g.id, 0)) for g in groups), key=lambda g: IPv4Address(g.range_start))
+    view = access_hours.view(db, datetime.now(UTC))
+    return sorted((_out(db, g, counts.get(g.id, 0), view) for g in groups), key=lambda g: IPv4Address(g.range_start))
 
 
 @router.post("", response_model=GroupOut, status_code=status.HTTP_201_CREATED)
 def create_group(body: GroupIn, db: Session = Depends(get_db)) -> GroupOut:
     if _name_taken(db, body.name, None):
         raise HTTPException(status.HTTP_409_CONFLICT, f"a group named {body.name!r} already exists")
+    require_hours_support(db, None, body.access_hours, Policy.LAN_ONLY)
     rng = _validated_range(db, body.range_start, body.range_end, None)
     group = Group(
         name=body.name, color=body.color, icon=body.icon, range_start=str(rng.start), range_end=str(rng.end),
         default_access=body.default_access, offline_alert_hours=body.offline_alert_hours,
         scan_enabled=body.scan_enabled, scan_interval_hours=body.scan_interval_hours,
+        access_hours=body.access_hours,
     )
     db.add(group)
     commit_or_409(db, f"a group named {body.name!r} or with that range already exists")
@@ -150,6 +187,8 @@ def update_group(group_id: int, body: GroupPatch, db: Session = Depends(get_db))
     fields = body.model_dump(exclude_unset=True)
     if "name" in fields and _name_taken(db, fields["name"], group.id):
         raise HTTPException(status.HTTP_409_CONFLICT, f"a group named {fields['name']!r} already exists")
+    if "access_hours" in fields:
+        require_hours_support(db, group.access_hours, fields["access_hours"], Policy.LAN_ONLY)
     if "range_start" in fields or "range_end" in fields:
         rng = _validated_range(db, fields.get("range_start", group.range_start),
                                fields.get("range_end", group.range_end), group.id)

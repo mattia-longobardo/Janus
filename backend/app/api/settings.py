@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.events import record_event
-from app.general import TIMEZONE_KEY, current_tz
+from app.general import LANGUAGE_KEY, TIMEZONE_KEY, current_tz, instance_language
 from app.models import Setting
 from app.netconfig import NetConfigError, load_netconfig, sources, update_netconfig
 from app.notify.config import EMAIL, GOTIFY
@@ -35,6 +35,7 @@ class NetworkPatch(BaseModel):
 class SettingsPatch(BaseModel):
     timezone: str | None = None
     time_format: Literal["24h", "12h"] | None = None
+    language: Literal["en", "it"] | None = None
     network: NetworkPatch | None = None
 
 
@@ -49,6 +50,7 @@ def _view(db: Session) -> dict[str, Any]:
     return {
         "timezone": current_tz(db).key,
         "time_format": row.value if row is not None and row.value in ("24h", "12h") else "24h",
+        "language": instance_language(db),
         "sync_mode": load_sync_mode(db),
         "network": {
             "subnet": cfg.subnet,
@@ -88,6 +90,8 @@ def put_settings(body: SettingsPatch, db: Session = Depends(get_db)) -> dict[str
         db.merge(Setting(key=TIMEZONE_KEY, value=body.timezone))
     if body.time_format is not None:
         db.merge(Setting(key=TIME_FORMAT_KEY, value=body.time_format))
+    if body.language is not None:
+        db.merge(Setting(key=LANGUAGE_KEY, value=body.language))
     if body.network is not None:
         patch = body.network.model_dump(exclude_unset=True)
         try:

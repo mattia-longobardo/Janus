@@ -1,3 +1,6 @@
+import { translateBackend } from "@/lib/backend-text";
+import type { T } from "@/lib/i18n";
+
 export const CHANGED_EVENT = "janus:changed";
 
 export class ApiError extends Error {
@@ -57,6 +60,13 @@ export const api = {
   del: (path: string) => request<void>("DELETE", path),
 };
 
-export function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+/** What went wrong, in the UI language when `t` is given (the API answers in English). */
+export function errorText(error: unknown, t?: T): string {
+  const text = error instanceof Error ? error.message : String(error);
+  return t ? translateBackend(text, t) : text;
+}
+
+/** Janus itself did not answer: no connection, or the web app without its API (used on a call no provider can fail). */
+export function isOffline(error: unknown): boolean {
+  return error instanceof ApiError ? error.status >= 500 : error instanceof TypeError;
 }

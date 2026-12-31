@@ -1,0 +1,56 @@
+/* Design tokens. The theme follows the system; [data-theme] on <html> forces it (dark is written twice for that).
+   Every text/background pair is checked for WCAG AA. The glass alphas (--lg-bg: .90 light, .86 dark) are the measured
+   minimum for 4.5:1 over the 3D board: never lower them. */
+:root {
+  --font: var(--font-archivo), system-ui, sans-serif; --wdth-display: 78%; --wdth-label: 88%; --wdth-body: 100%;
+  --wdth-data: 72%; --wdth-title: 70%; --fs-11: 0.6875rem; --fs-12: 0.75rem; --fs-13: 0.8125rem; --fs-14: 0.875rem;
+  --fs-16: 1rem; --fs-18: 1.125rem; --fs-22: 1.375rem; --fs-28: 1.75rem; --fs-36: 2.25rem; --fs-48: 3rem;
+  --lh-tight: 1.1; --lh-snug: 1.3; --lh-body: 1.5; --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-14: 56px; --r-led: 3px; --r-control: 4px; --r-row: 6px;
+  --r-panel: 16px; --r-sheet: 16px; --r-pill: 999px; --hit: 44px; --t-instant: 90ms; --t-quick: 160ms;
+  --t-base: 240ms; --ease-standard: cubic-bezier(.2, 0, 0, 1); --ease-enter: cubic-bezier(0, 0, .2, 1);
+  color-scheme: light; --scene-bg: #DCE6EE; --scene-floor: #CFDCE7; --island: #A9BFD0; --island-edge: #7FA0B8;
+  --cable: #7FA3BA; --cable-live: #0B6E83; --surface-0: #EEF3F7; --surface-1: #FFFFFF; --surface-2: #E4ECF2;
+  --line: #D0DBE4; --line-strong: #7B90A1; --ink: #0D1722; --ink-2: #3E5162; --ink-3: #55697B; --fiber: #0B6E83;
+  --fiber-hover: #085A6B; --on-fiber: #FFFFFF; --focus: #0B6E83; --ok: #1E8E57; --ok-ink: #17663F; --ok-bg: #DDF2E6;
+  --wait: #B06A0B; --wait-ink: #7D4604; --wait-bg: #F5EDE2; --on-wait: #FFFFFF; --wait-solid: #8A4F05;
+  --down: #D13A2E; --down-ink: #A12419; --down-bg: #FBE1DE; --on-down: #FFFFFF; --down-solid: #B42318;
+  --off: #748594; --off-ink: #4A5B6A; --off-bg: #E6ECF1; --g-server: #3F6FD8; --g-media: #7F55D6; --g-iot: #B8468F;
+  --g-famiglia: #2F8A9E; --g-ospiti: #9A7240; --g-lavoro: #5F7189; --link: #0B6E83; --plan-bg: #E4EAEF;
+  --plan-board: #F4F6F8; --lg-bg: rgba(250, 252, 254, .90); --lg-edge: rgba(255, 255, 255, .7);
+  --lg-line: rgba(13, 23, 34, .08);
+  --lg-shadow: 0 1px 0 rgba(255, 255, 255, .75) inset, 0 0 0 .5px rgba(13, 23, 34, .10), 0 18px 48px rgba(20, 40, 60, .16), 0 2px 6px rgba(20, 40, 60, .08);
+  --lg-blur: 26px; --hw-body: #2B3138; --hw-body-d: #39414A; --hw-front: #1B2026; --hw-hole: #07090B;
+  --hw-ap: #F4F5F6; --hw-ap-rim: #C9CED3; --ctl: 36px; --ctl-fs: var(--fs-13); --lab: var(--fs-12); --g-7: #6E7A1E;
+  --g-8: #A6552F;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark; --scene-bg: #0B141E; --scene-floor: #102030; --island: #14283A; --island-edge: #2A5670;
+    --cable: #2C5770; --cable-live: #4CC3D9; --surface-0: #0D1722; --surface-1: #132130; --surface-2: #1A2B3C;
+    --line: #233649; --line-strong: #5B7891; --ink: #E3ECF3; --ink-2: #B0C1CF; --ink-3: #8DA1B3; --fiber: #4CC3D9;
+    --fiber-hover: #74D3E4; --on-fiber: #06222A; --focus: #74D3E4; --ok: #4FCB86; --ok-ink: #7EDCA6;
+    --ok-bg: #12301F; --wait: #F0A63A; --wait-ink: #F5BE6A; --wait-bg: #2E2A22; --on-wait: #231502;
+    --wait-solid: #F0A63A; --down: #FF6A5C; --down-ink: #FF9A90; --down-bg: #3A1513; --on-down: #2A0705;
+    --down-solid: #FF6A5C; --off: #5D7184; --off-ink: #B0C1CF; --off-bg: #1A2B3C; --g-server: #7EA2FF;
+    --g-media: #B595FF; --g-iot: #F08AC8; --g-famiglia: #6CC8DB; --g-ospiti: #D9AF78; --g-lavoro: #A3B2C6;
+    --link: #4CC3D9; --plan-bg: #0B131B; --plan-board: #18242F; --lg-bg: rgba(20, 31, 43, .86);
+    --lg-edge: rgba(255, 255, 255, .14); --lg-line: rgba(255, 255, 255, .08);
+    --lg-shadow: 0 1px 0 rgba(255, 255, 255, .10) inset, 0 0 0 .5px rgba(0, 0, 0, .5), 0 22px 56px rgba(0, 0, 0, .45);
+    --hw-ap: #DADDE1; --hw-ap-rim: #8C939B; --g-7: #B9C763; --g-8: #E8986F;
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark; --scene-bg: #0B141E; --scene-floor: #102030; --island: #14283A; --island-edge: #2A5670;
+  --cable: #2C5770; --cable-live: #4CC3D9; --surface-0: #0D1722; --surface-1: #132130; --surface-2: #1A2B3C;
+  --line: #233649; --line-strong: #5B7891; --ink: #E3ECF3; --ink-2: #B0C1CF; --ink-3: #8DA1B3; --fiber: #4CC3D9;
+  --fiber-hover: #74D3E4; --on-fiber: #06222A; --focus: #74D3E4; --ok: #4FCB86; --ok-ink: #7EDCA6; --ok-bg: #12301F;
+  --wait: #F0A63A; --wait-ink: #F5BE6A; --wait-bg: #2E2A22; --on-wait: #231502; --wait-solid: #F0A63A;
+  --down: #FF6A5C; --down-ink: #FF9A90; --down-bg: #3A1513; --on-down: #2A0705; --down-solid: #FF6A5C;
+  --off: #5D7184; --off-ink: #B0C1CF; --off-bg: #1A2B3C; --g-server: #7EA2FF; --g-media: #B595FF; --g-iot: #F08AC8;
+  --g-famiglia: #6CC8DB; --g-ospiti: #D9AF78; --g-lavoro: #A3B2C6; --link: #4CC3D9; --plan-bg: #0B131B;
+  --plan-board: #18242F; --lg-bg: rgba(20, 31, 43, .86); --lg-edge: rgba(255, 255, 255, .14);
+  --lg-line: rgba(255, 255, 255, .08);
+  --lg-shadow: 0 1px 0 rgba(255, 255, 255, .10) inset, 0 0 0 .5px rgba(0, 0, 0, .5), 0 22px 56px rgba(0, 0, 0, .45);
+  --hw-ap: #DADDE1; --hw-ap-rim: #8C939B; --g-7: #B9C763; --g-8: #E8986F;
+}

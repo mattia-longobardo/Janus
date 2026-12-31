@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from app.config import settings
@@ -11,7 +13,9 @@ from app.providers.base import (
     DnsProbe,
     DnsQueryLog,
     HealthCheck,
+    Lease,
     LeaseControl,
+    LeaseTable,
     Policy,
     Reservation,
     ReservationStore,
@@ -20,7 +24,7 @@ from app.providers.base import (
 from app.providers.pihole import SPEC, open_pihole
 from app.providers.pihole.client import PiholeClient, PiholeError, shared_session
 from app.providers.pihole.codec import parse
-from app.providers.pihole.provider import PiholeConfig, PiholeProvider
+from app.providers.pihole.provider import PiholeConfig, PiholeProvider, lease_seconds
 from tests.fakes import FakeAdmin, FakePihole
 
 CFG = PiholeConfig(url="http://192.168.1.220:1000", password="pw", lease="24h")
@@ -42,9 +46,10 @@ def _device(db, group, name, mac, ip, access=Access.authorized):
 
 def test_spec_declares_what_the_provider_implements():
     p = PiholeProvider(FakePihole(), CFG)
-    for proto in (ReservationStore, LeaseControl, DnsQueryLog, DnsProbe, HealthCheck, DhcpServerState):
+    for proto in (ReservationStore, LeaseControl, LeaseTable, DnsQueryLog, DnsProbe, HealthCheck, DhcpServerState):
         assert isinstance(p, proto)
-    assert Capability.QUARANTINE in SPEC.capabilities and SPEC.policies == {Policy.FULL, Policy.LAN_ONLY, Policy.GUEST}
+    assert Capability.QUARANTINE in SPEC.capabilities and SPEC.policies == {
+        Policy.FULL, Policy.LAN_ONLY, Policy.GUEST, Policy.GUEST_LAN_ONLY}
     assert SPEC.roles == {Role.DHCP, Role.DNS} and SPEC.provider_class is PiholeProvider
     assert SPEC.config_model is PiholeConfig and SPEC.secret_fields == {"password"}
     assert registry.get_spec("pihole") is SPEC
@@ -357,3 +362,17 @@ def test_valid_leases(lease):
 def test_api_refuses_a_lease_with_a_comma(client):
     r = client.put("/api/providers/dhcp", json={"kind": "pihole", "config": {"url": "http://10.0.0.2", "lease": "1h,x"}})
     assert r.status_code == 422
+
+
+def test_leases_are_read_with_their_expiry_and_length():
+    pihole = FakePihole()
+    pihole.list_leases = lambda: [
+        {"expires": 1798712789, "hwaddr": "02:00:5e:00:53:01", "ip": "10.99.0.224", "name": "g1"},
+        {"expires": 0, "hwaddr": "02:00:5e:00:53:02", "ip": "10.99.0.225", "name": "*"},
+        {"expires": 5, "hwaddr": "not-a-mac", "ip": "fd00::1"}, {},
+    ]
+    p = PiholeProvider(pihole, CFG)
+    assert p.leases() == [Lease("02:00:5E:00:53:01", "10.99.0.224", datetime.fromtimestamp(1798712789, UTC)),
+                          Lease("02:00:5E:00:53:02", "10.99.0.225", None)]
+    assert p.lease_seconds() == 86_400
+    assert [lease_seconds(v) for v in ("90", "45m", "7d", "infinite")] == [90, 2700, 604_800, None]

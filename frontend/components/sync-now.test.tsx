@@ -4,48 +4,43 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SyncNow } from "@/components/sync-now";
 import { api } from "@/lib/api";
-import { authClient } from "@/lib/auth/client";
+import { CanEditProvider } from "@/lib/can-edit";
 import { useFeatures } from "@/lib/features";
 import { DEFAULT_SETTINGS, useSettings } from "@/lib/settings-context";
 
-vi.mock("@/lib/auth/client", () => ({ authClient: { useSession: vi.fn() } }));
 vi.mock("@/lib/features", () => ({ useFeatures: vi.fn() }));
 vi.mock("@/lib/settings-context", async (orig) => ({ ...(await orig<object>()), useSettings: vi.fn() }));
 
 const DIFF = { to_add: ["a", "b"], to_remove: ["c"], failed: [] };
 
-function setup({ role = "admin", mode = "apply", reservations = true }: { role?: string; mode?: "apply" | "dry-run"; reservations?: boolean } = {}) {
-  vi.mocked(authClient.useSession).mockReturnValue({ data: { user: { id: "u", role } } } as never);
+function setup({ admin = true, mode = "apply", reservations = true }: { admin?: boolean; mode?: "apply" | "dry-run"; reservations?: boolean } = {}) {
   vi.mocked(useFeatures).mockReturnValue({ features: { providers: { dhcp: { capabilities: reservations ? ["reservations"] : [] } } } } as never);
   vi.mocked(useSettings).mockReturnValue({ settings: { ...DEFAULT_SETTINGS, sync_mode: mode }, reload: vi.fn() });
+  return render(<CanEditProvider value={admin}><SyncNow /></CanEditProvider>);
 }
 
 beforeEach(() => vi.restoreAllMocks());
 
 describe("SyncNow", () => {
-  it("is hidden from non-admins and without a reservations provider", () => {
-    setup({ role: "user" });
-    expect(render(<SyncNow />).container.textContent).toBe("");
-    setup({ reservations: false });
-    expect(render(<SyncNow />).container.textContent).toBe("");
+  it("is hidden from read-only accounts and without a reservations provider", () => {
+    expect(setup({ admin: false }).container.textContent).toBe("");
+    expect(setup({ reservations: false }).container.textContent).toBe("");
   });
 
-  it("applies the diff in apply mode", async () => {
-    setup();
+  it("applies in apply mode and says what changed", async () => {
     const post = vi.spyOn(api, "post").mockResolvedValue(DIFF);
-    render(<SyncNow />);
+    setup();
     await userEvent.click(screen.getByRole("button", { name: "Sync now" }));
     expect(post).toHaveBeenCalledWith("/sync/apply");
-    expect(await screen.findByText("Synced: 2 to add, 1 to remove.")).toBeTruthy();
+    expect(await screen.findByText(/2 added, 1 removed/)).toBeTruthy();
   });
 
-  it("never writes in dry-run: shows the plan and how to enable writes", async () => {
-    setup({ mode: "dry-run" });
+  it("never writes in dry-run: only reads the plan", async () => {
     const post = vi.spyOn(api, "post");
-    vi.spyOn(api, "get").mockResolvedValue(DIFF);
-    render(<SyncNow />);
+    const get = vi.spyOn(api, "get").mockResolvedValue(DIFF);
+    setup({ mode: "dry-run" });
     await userEvent.click(screen.getByRole("button", { name: "Preview sync" }));
+    expect(get).toHaveBeenCalledWith("/sync/plan");
     expect(post).not.toHaveBeenCalled();
-    expect(await screen.findByText(/Dry-run: nothing was written\. The provider would get 2 to add, 1 to remove\./)).toBeTruthy();
   });
 });

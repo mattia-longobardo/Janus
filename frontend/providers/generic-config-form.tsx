@@ -1,7 +1,9 @@
 "use client";
 
-import { Checkbox, Field, Segmented, inputClass } from "@/components/ui";
-import { SecretInput } from "@/lib/secret-input";
+import { SelectField, Switch, TextField } from "@/components/kit/basics";
+import { SecretField } from "@/components/settings/parts";
+import { useT, type T } from "@/lib/i18n";
+import { isKey } from "@/lib/i18n/messages";
 import type { ConfigFormProps, JsonSchemaProperty } from "@/providers/types";
 
 // `X | None` fields arrive as anyOf: the first non-null branch says what to draw.
@@ -10,76 +12,60 @@ function shape(prop: JsonSchemaProperty): { type?: string; enum?: string[] } {
   return { type: prop.type ?? branch?.type, enum: prop.enum ?? branch?.enum };
 }
 
-function Hint({ text }: { text?: string }) {
-  return text ? <span className="text-xs text-faint">{text}</span> : null;
+/** Our words for the fields we know; the schema's own (English) for those of a new provider. */
+function words(name: string, prop: JsonSchemaProperty, t: T): { label: string; hint?: string } {
+  const label = `settings.field.${name}`;
+  const hint = `settings.fieldHint.${name}`;
+  return { label: isKey(label) ? t(label) : (prop.title ?? name), hint: isKey(hint) ? t(hint) : prop.description };
 }
 
 // A form drawn from the provider's config schema, so a new provider needs no UI code. Secrets come in as booleans
 // (set or not); `onChange` receives only the field that changed. For a secret `undefined` leaves the saved value and
 // "" clears it; an emptied number sends null, which puts the default back.
-export function GenericConfigForm({ schema, secretFields, value, onChange }: ConfigFormProps) {
+export function GenericConfigForm({ schema, secretFields, value, onChange, savedSecrets, again }: ConfigFormProps) {
+  const t = useT();
+  const fields = Object.entries(schema.properties).map(([name, prop]) => ({ name, prop, ...shape(prop), ...words(name, prop, t) }));
+  const current = (name: string, prop: JsonSchemaProperty) => (value[name] !== undefined ? value[name] : prop.default); // null = back to the default
   return (
-    <div className="grid gap-3.5 sm:grid-cols-2">
-      {Object.entries(schema.properties).map(([name, prop]) => {
-        const label = prop.title ?? name;
-        const { type, enum: options } = shape(prop);
-        const current = value[name] !== undefined ? value[name] : prop.default;   // null = back to the default
-        const set = (next: unknown) => onChange({ [name]: next });
-
-        if (secretFields.includes(name)) {
+    <>
+      <div className="fgrid">
+        {fields.filter((f) => f.type !== "boolean" || secretFields.includes(f.name)).map(({ name, prop, type, enum: options, label, hint }) => {
+          const set = (next: unknown) => onChange({ [name]: next });
+          if (secretFields.includes(name)) {
+            const saved = value[name];
+            return <SecretField key={name} label={label} hint={hint} isSet={savedSecrets ? savedSecrets.includes(name) : saved === true} value={typeof saved === "string" ? saved : undefined} onChange={set} again={again} />;
+          }
+          const now = current(name, prop);
+          if (options) {
+            return (
+              <SelectField key={name} label={label} hint={hint} value={String(now ?? "")} onChange={(e) => set(e.target.value)}>
+                {options.map((o) => <option key={o} value={o}>{o}</option>)}
+              </SelectField>
+            );
+          }
+          const numeric = type === "integer" || type === "number";
           return (
-            <div key={name} className="flex flex-col gap-2">
-              <SecretInput label={label} isSet={Boolean(value[name])} onChange={set} />
-              <Hint text={prop.description} />
-            </div>
-          );
-        }
-        if (type === "boolean") {
-          return (
-            <div key={name} className="flex flex-col justify-end gap-1">
-              <Checkbox label={label} checked={Boolean(current)} onChange={(e) => set(e.target.checked)} />
-              <Hint text={prop.description} />
-            </div>
-          );
-        }
-        if (options && options.length <= 4) {
-          return (
-            <div key={name} className="flex flex-col gap-2">
-              <span className="text-[13px] font-medium text-text2">{label}</span>
-              <div>
-                <Segmented label={label} value={String(current ?? "")} options={options.map((o) => ({ value: o, label: o }))} onChange={set} />
-              </div>
-              <Hint text={prop.description} />
-            </div>
-          );
-        }
-        if (options) {
-          return (
-            <Field key={name} label={label} hint={prop.description}>
-              <select className={inputClass} value={String(current ?? "")} onChange={(e) => set(e.target.value)}>
-                {options.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          );
-        }
-        const numeric = type === "integer" || type === "number";
-        return (
-          <Field key={name} label={label} hint={prop.description}>
-            <input
-              type={numeric ? "number" : "text"}
+            <TextField
+              key={name}
+              label={label}
+              hint={hint}
+              className="num"
+              type={numeric ? "number" : name === "url" ? "url" : "text"}
               step={type === "integer" ? 1 : undefined}
-              className={`${inputClass} font-mono`}
+              pattern={prop.pattern}
+              required={schema.required?.includes(name)}
+              autoComplete="off"
+              autoCapitalize="off"
               spellCheck={false}
-              value={current === undefined || current === null ? "" : String(current)}
+              value={now === undefined || now === null ? "" : String(now)}
               onChange={(e) => set(numeric ? (e.target.value === "" ? null : Number(e.target.value)) : e.target.value)}
             />
-          </Field>
-        );
-      })}
-    </div>
+          );
+        })}
+      </div>
+      {fields.filter((f) => f.type === "boolean" && !secretFields.includes(f.name)).map(({ name, prop, label, hint }) => (
+        <Switch key={name} label={label} hint={hint} checked={Boolean(current(name, prop))} onChange={(next) => onChange({ [name]: next })} />
+      ))}
+    </>
   );
 }
