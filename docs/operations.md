@@ -122,10 +122,19 @@ Frontend:
 ## Upgrading to the redesign release (access hours, English and Italian)
 
 - Migration `0011` adds `groups.access_hours`. Nothing changes on the network until an admin sets a schedule.
-- **Rollback.** With no schedule set, `alembic downgrade 0010` and the previous image are enough. With schedules: in Janus
-  remove them from every group and from the guests, wait for the sync after it (Pi-hole page or `janus` logs), then
-  downgrade. A previous version cannot read a guest line tagged LAN-only, and nobody would give those devices the
-  Internet back. The `hours.*` rules and events that remain are ignored.
+- **Rollback.** The commands are in [AGENTS.md](../AGENTS.md#deploy), "Deploy" step 5; no database restore is needed. The
+  order matters:
+  1. Remove the schedules from every group and from the guests and wait for the sync, in `apply` (with no schedule set,
+     only check that the plan is empty). A previous version cannot read a guest line tagged LAN-only, and nobody would
+     give those devices the Internet back.
+  2. Stop the worker, then the other containers: a running worker would write on the provider during the downgrade, and
+     the new code needs the column that the downgrade removes.
+  3. `alembic downgrade 0010` with the new image, the only one that knows `0011`. Only the `api` command migrates at
+     start, so a one-off container does not apply `0011` again; starting `janus` with the new image does.
+  4. Start the previous image. It would stop on `0011` with "Can't locate revision identified by '0011'".
+
+  The downgrade deletes the schedules, the `hours.*` rules and the language of email and Gotify; the `hours.*` events that
+  remain are ignored.
 - **Lease time.** A schedule applies when a device renews its lease, after half of it: up to 12 h with a 24 h lease,
   30 min with 1 h. Janus never changes the lease; shorten it in Pi-hole (`dhcp.leaseTime`) if this matters.
 - The interface starts in English; the language of email and Gotify is in Settings → General.

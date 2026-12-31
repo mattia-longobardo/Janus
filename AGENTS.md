@@ -177,7 +177,22 @@ Follow `deploy-policy` "Deploy" from a clean checkout of `main`.
    DB-backed call (`/api/devices` with the `X-Janus-Internal-Token` header) answers 200.
 4. Tag `vX.Y.Z` on the deployed SHA (`deploy-policy` "Tags and versions").
 5. Rollback: `docker tag janus:rollback-<SHA> janus:latest && docker compose up -d --no-build --wait`.
-   Migrations run forward only at start: a release with a new Alembic revision needs a database restore plan.
+   If the release added an Alembic revision, downgrade first: the previous image stops at start on a revision it does not
+   know. From `0011` (access hours) to an image at `0010`, in this order (reasons in
+   [docs/operations.md](docs/operations.md#upgrading-to-the-redesign-release-access-hours-english-and-italian)):
+
+       # a. In Janus, sync mode `apply`: remove the access hours from every group and from the guests, wait for the sync
+       #    (about 1 min). Go on only when "to_add", "to_remove" and "failed" are empty:
+       docker exec janus python -m app.cli sync
+       # b. Stop the worker first, then the other containers: the new code does not work on 0010
+       docker compose stop janus-worker && docker compose stop
+       # c. Downgrade with the new image, still janus:latest. A command other than `api` skips the start-up migrations
+       docker compose run --rm --no-deps janus alembic downgrade 0010
+       docker compose run --rm --no-deps janus alembic current   # 0010
+       # d. Previous image. Do not start `janus` before this line: the new image would apply 0011 again
+       docker tag janus:rollback-<SHA> janus:latest && docker compose up -d --no-build --wait
+
+   Then repeat the health check of step 3.
 
 ## Conventions
 
