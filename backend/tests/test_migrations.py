@@ -136,3 +136,22 @@ def test_migration_0009_adds_guest_access_and_columns_and_downgrade_makes_pendin
             cols = {r[0] for r in c.execute(text("SELECT column_name FROM information_schema.columns "
                                                  "WHERE table_name = 'devices' AND table_schema = current_schema()"))}
         assert not {"guest_since", "guest_expires_at"} & cols
+
+
+def test_migration_0011_downgrade_removes_every_trace_of_the_hours():
+    with _at_revision("mig0011", "0010") as engine:
+        before = _settings(engine)
+        with engine.connect() as c:
+            _alembic(c, command.upgrade, "0011")
+        with engine.begin() as c:
+            c.execute(text("INSERT INTO groups(name, color, icon, range_start, range_end, default_access, scan_enabled, "
+                           "scan_interval_hours, access_hours) VALUES ('g', '#112233', 'home', '10.0.0.1', '10.0.0.9', "
+                           "'authorized', false, 24, '[{\"days\": [0], \"from\": \"08:00\", \"to\": \"09:00\"}]'::jsonb)"))
+            c.execute(text("INSERT INTO settings(key, value) VALUES ('guests.settings', "
+                           "'{\"icon\": \"home\", \"access_hours\": []}'::jsonb), ('hours.applied', '{}'::jsonb)"))
+        with engine.connect() as c:
+            _alembic(c, command.downgrade, "0010")
+        assert _settings(engine) == before | {"guests.settings": {"icon": "home"}}
+        with engine.begin() as c:
+            assert c.execute(text("SELECT name FROM groups")).scalars().all() == ["g"]
+            assert not c.execute(text("SELECT 1 FROM notification_rules WHERE event_type LIKE 'hours.%'")).first()

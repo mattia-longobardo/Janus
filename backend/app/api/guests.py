@@ -1,16 +1,18 @@
 import uuid
 from datetime import UTC, date, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import guests
+from app import access_hours, guests
 from app.api.approval import _enforce
 from app.api.conflicts import commit_or_409
 from app.api.devices import DeviceOut, get_device_or_404
+from app.api.groups import clean_hours, require_hours_support
 from app.api.roles import get_dhcp
 from app.db import get_db
 from app.general import current_tz
@@ -59,6 +61,9 @@ class GuestSettingsIn(BaseModel):
     # Same rules as a group's colour and icon; null goes back to the default look.
     color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     icon: str | None = Field(default=None, min_length=1, max_length=32)
+    access_hours: list[dict[str, Any]] | None = None   # null: always on
+
+    _hours = field_validator("access_hours")(clean_hours)
 
 
 def _out(db: Session, device: Device) -> GuestOut:
@@ -96,19 +101,26 @@ def list_guests(db: Session = Depends(get_db)) -> list[GuestOut]:
     return [_out(db, d) for d in rows]
 
 
+def _settings_view(db: Session) -> dict[str, Any]:
+    return {**guests.SETTINGS.view(db), "hours": access_hours.view(db).guests()}
+
+
 @router.get("/settings")
-def get_settings(db: Session = Depends(get_db)) -> dict[str, int | str | None]:
-    return guests.SETTINGS.view(db)
+def get_settings(db: Session = Depends(get_db)) -> dict[str, Any]:
+    return _settings_view(db)
 
 
 @router.put("/settings")
-def put_settings(body: GuestSettingsIn, db: Session = Depends(get_db)) -> dict[str, int | str | None]:
+def put_settings(body: GuestSettingsIn, db: Session = Depends(get_db)) -> dict[str, Any]:
+    patch = body.model_dump(exclude_unset=True)
+    if "access_hours" in patch:
+        require_hours_support(db, guests.SETTINGS.load(db)["access_hours"], patch["access_hours"], Policy.GUEST_LAN_ONLY)
     try:
-        view = guests.SETTINGS.update(db, body.model_dump(exclude_unset=True))
+        guests.SETTINGS.update(db, patch)
     except SettingsError as exc:
         raise _unprocessable(exc) from exc
     db.commit()
-    return view
+    return _settings_view(db)
 
 
 @router.post("", response_model=GuestOut, status_code=status.HTTP_201_CREATED)

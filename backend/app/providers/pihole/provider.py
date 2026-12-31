@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Any, Protocol, Self
 from urllib.parse import urlparse
 
@@ -7,15 +8,16 @@ from sqlalchemy.orm import Session
 from app.events import record_event
 from app.models import Setting
 from app.net.ipplan import IpRange
+from app.net.mac import normalize_mac
 from app.netconfig import load_netconfig
-from app.providers.base import CurrentEntry, DnsQuery, Policy, ProviderError, Reservation
+from app.providers.base import CurrentEntry, DnsQuery, Lease, Policy, ProviderError, Reservation
 from app.providers.pihole.client import PiholeError
 from app.providers.pihole.codec import parse, render
 from app.providers.pihole.dns import normalize
 
 KIND = "pihole"
 # Never BLOCKED: a blocked device simply has no dhcp-host line and lands in the quarantine pool.
-POLICIES = frozenset({Policy.FULL, Policy.LAN_ONLY, Policy.GUEST})
+POLICIES = frozenset({Policy.FULL, Policy.LAN_ONLY, Policy.GUEST, Policy.GUEST_LAN_ONLY})
 # Janus' own line in misc.dnsmasq_lines, recognised by this prefix (no comment marker: ruling R28).
 GUEST_RANGE_PREFIX = "dhcp-range=tag:guest,"
 GUEST_RANGE_ERROR_KEY = f"provider.{KIND}.guest_range_error"   # last reported failure, so it is reported once
@@ -24,6 +26,7 @@ GUEST_RANGE_ERROR_KEY = f"provider.{KIND}.guest_range_error"   # last reported f
 API_LOCKED = "not via the API"
 # A dnsmasq lease time; nothing else may reach the dhcp-host and dhcp-range lines (no ',' or newline).
 LEASE_PATTERN = r"^(\d+[smhdw]?|infinite)$"
+LEASE_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86_400, "w": 604_800}
 DISK_AFTER_S = 24 * 3600   # Pi-hole keeps the last 24 h in memory; older queries need the on-disk database
 
 
@@ -39,6 +42,7 @@ class PiholeApi(Protocol):
     def list_hosts(self) -> list[str]: ...
     def add_host(self, line: str) -> None: ...
     def remove_host(self, line: str) -> None: ...
+    def list_leases(self) -> list[dict[str, Any]]: ...
     def revoke_lease(self, ip: str) -> None: ...
     def get_config(self, path: str) -> dict[str, Any]: ...
     def patch_config(self, config: dict[str, Any]) -> None: ...
@@ -109,6 +113,21 @@ class PiholeProvider:
         if ip:
             self.client.revoke_lease(ip)
 
+    # LeaseTable
+    def leases(self) -> list[Lease]:
+        found = []
+        for raw in self.client.list_leases():
+            try:
+                expires = int(raw["expires"])   # 0: an infinite lease
+                found.append(Lease(normalize_mac(raw["hwaddr"]), str(raw["ip"]),
+                                   datetime.fromtimestamp(expires, UTC) if expires else None))
+            except (KeyError, TypeError, ValueError):
+                continue   # e.g. a DHCPv6 lease: it has no MAC
+        return found
+
+    def lease_seconds(self) -> int | None:
+        return lease_seconds(self.config.lease)
+
     # DhcpServerState
     def dhcp_server_active(self) -> bool:
         try:
@@ -131,6 +150,13 @@ class PiholeProvider:
     # HealthCheck
     def check(self) -> str:
         return f"{len(self.client.list_hosts())} reservations"
+
+
+def lease_seconds(lease: str) -> int | None:
+    """Length of a dnsmasq lease time (a bare number is seconds); None when it never expires."""
+    if lease == "infinite":
+        return None
+    return int(lease) if lease.isdigit() else int(lease[:-1]) * LEASE_UNITS[lease[-1]]
 
 
 def guest_range_line(pool: IpRange, lease: str) -> str:

@@ -30,5 +30,7 @@ CATALOG: dict[str, EventSpec] = {
     "guest.added": EventSpec("Guest added", priority=3, email=False, gotify=False),
     "guest.expired": EventSpec("Guest expired", priority=2, email=False, gotify=False),
     "guest.removed": EventSpec("Guest removed", priority=2, email=False, gotify=False),
+    "hours.started": EventSpec("Access hours started", priority=2, email=False, gotify=False),
+    "hours.ended": EventSpec("Access hours ended", priority=2, email=False, gotify=False),
     "notify.test": EventSpec("Test notification", always=True, email=True),
 }

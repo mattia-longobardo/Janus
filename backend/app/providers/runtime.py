@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Setting
 from app.providers import registry
-from app.providers.base import Capability, DnsProbe, Policy, ProviderError, Role, role_capabilities
+from app.providers.base import Capability, DnsProbe, LeaseTable, Policy, ProviderError, Role, role_capabilities
 from app.providers.config import RoleConfig, load_role
 
 log = logging.getLogger(__name__)
@@ -93,6 +93,24 @@ def has_capability(db: Session, role: Role, cap: Capability) -> bool:
 def policies(db: Session) -> frozenset[Policy]:
     rc = load_role(db, Role.DHCP)
     return rc.spec.policies if rc is not None else frozenset()
+
+
+def lease_seconds(db: Session) -> int | None:
+    """Length of the DHCP provider's leases, read from its configuration (nothing is contacted)."""
+    rc = _with(db, Role.DHCP, Capability.LEASE_TABLE)
+    if rc is None:
+        return None
+    try:
+        with rc.spec.open(rc.config) as provider:
+            return provider.lease_seconds() if isinstance(provider, LeaseTable) else None
+    except ProviderError:
+        log.exception("could not read the lease time of %s", rc.spec.label)
+        return None
+
+
+def role_label(db: Session, role: Role = Role.DHCP) -> str:
+    rc = load_role(db, role)
+    return rc.spec.label if rc is not None else "no provider"
 
 
 def role_ref(db: Session, role: Role) -> dict[str, Any] | None:

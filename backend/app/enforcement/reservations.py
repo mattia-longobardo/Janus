@@ -1,10 +1,12 @@
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.access_hours import policy_filter
 from app.models import Access, Device, Setting
 from app.providers.base import CurrentEntry, Policy, Reservation
 
@@ -32,10 +34,11 @@ class ReservationDiff:
         }
 
 
-def desired_reservations(db: Session, policies: frozenset[Policy]) -> set[Reservation]:
-    """What the provider should hold. Policies the provider does not support are left out here; approving a
-    device with such a policy is refused upfront."""
+def desired_reservations(db: Session, policies: frozenset[Policy], now: datetime | None = None) -> set[Reservation]:
+    """What the provider should hold now: outside its access hours a device has the LAN-only policy. Policies the
+    provider does not support are left out here; approving a device with such a policy is refused upfront."""
     wanted = {access: policy for access, policy in _ADDRESSED.items() if policy in policies}
+    policy_now = policy_filter(db, policies, now or datetime.now(UTC))
     desired: set[Reservation] = set()
     if wanted:
         rows = db.scalars(
@@ -43,11 +46,11 @@ def desired_reservations(db: Session, policies: frozenset[Policy]) -> set[Reserv
                 Device.mac.is_not(None), Device.static_ip.is_not(None), Device.access.in_(list(wanted))
             )
         )
-        desired |= {Reservation(d.mac, d.hostname, d.static_ip, wanted[d.access]) for d in rows}
+        desired |= {Reservation(d.mac, d.hostname, d.static_ip, policy_now(d, wanted[d.access])) for d in rows}
     if Policy.GUEST in policies:
         # No address: the provider leases one from its guest pool.
         rows = db.scalars(select(Device).where(Device.mac.is_not(None), Device.access == Access.guest))
-        desired |= {Reservation(d.mac, d.hostname, None, Policy.GUEST) for d in rows}
+        desired |= {Reservation(d.mac, d.hostname, None, policy_now(d, Policy.GUEST)) for d in rows}
     if Policy.BLOCKED in policies:
         rows = db.scalars(select(Device).where(Device.mac.is_not(None), Device.access == Access.blocked))
         desired |= {Reservation(d.mac, d.hostname, None, Policy.BLOCKED) for d in rows}

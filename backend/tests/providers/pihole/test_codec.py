@@ -83,3 +83,10 @@ def test_guest_tag_with_an_address_is_not_a_guest_reservation():
     # Janus never writes a guest line with an IP: such a line is someone else's and stays unmanaged.
     odd = parse("00:00:5e:00:53:60,set:guest,192.168.1.210,anna-phone,24h", "24h")
     assert odd.reservation is None and (odd.mac, odd.ip) == ("00:00:5E:00:53:60", "192.168.1.210")
+
+
+def test_a_guest_out_of_hours_keeps_the_guest_range_and_loses_the_gateway():
+    guest = Reservation("00:00:5E:00:53:30", "phone", None, Policy.GUEST_LAN_ONLY)
+    raw = render(guest, "1h")
+    assert raw == "00:00:5e:00:53:30,set:guest,set:lanonly,phone,1h"
+    assert parse(raw, "1h") == CurrentEntry(raw, raw, guest.mac, None, guest, canonical=True)

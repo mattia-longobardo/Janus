@@ -49,6 +49,7 @@ class Group(Base):
     offline_alert_hours: Mapped[int | None] = mapped_column(Integer)
     scan_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     scan_interval_hours: Mapped[int] = mapped_column(Integer, default=168)
+    access_hours: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
 
     devices: Mapped[list["Device"]] = relationship(back_populates="group")
 
